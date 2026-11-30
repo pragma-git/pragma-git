@@ -429,7 +429,18 @@ class SshConnectionPool {
         if (!params.explicitKeyPath) {
             const agentSock = process.env.SSH_AUTH_SOCK
                 || (process.platform === 'win32' ? '\\\\.\\pipe\\openssh-ssh-agent' : '');
-            if (agentSock) {
+            // Only query ssh-agent if the socket exists on disk and is accessible (avoid hanging on stale runner sockets)
+            let socketAccessible = false;
+            if (process.platform === 'win32') {
+                socketAccessible = true;
+            } else if (agentSock && fs.existsSync(agentSock)) {
+                try {
+                    const st = fs.statSync(agentSock);
+                    if (st.isSocket()) socketAccessible = true;
+                } catch (e) {}
+            }
+
+            if (socketAccessible) {
                 handlers.push({
                     type: 'agent',
                     username: params.username,

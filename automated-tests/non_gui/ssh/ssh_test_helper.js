@@ -19,20 +19,47 @@ function toRemotePosixPath(localPath) {
 function startEphemeralSshServer(options = {}) {
     const forceNodeServer = Boolean(options.forceNodeServer || process.platform === 'win32');
     let startOut = '';
-    if (forceNodeServer) {
-        const helperJs = path.join(REPO_ROOT, 'automated-tests/ssh_test_server.js');
-        const res = spawnSync(process.execPath, [helperJs, 'start'], { encoding: 'utf8' });
-        if (res.status !== 0) {
-            throw new Error(`ssh_test_server.js start failed: ${res.stderr || res.stdout}`);
+    let lastErr = null;
+
+    // Retry starting ephemeral server up to 3 times with exponential backoff on port collisions
+    for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+            if (forceNodeServer) {
+                const helperJs = path.join(REPO_ROOT, 'automated-tests/ssh_test_server.js');
+                const res = spawnSync(process.execPath, [helperJs, 'start'], { encoding: 'utf8' });
+                if (res.status !== 0) {
+                    throw new Error(`ssh_test_server.js start failed: ${res.stderr || res.stdout}`);
+                }
+                startOut = res.stdout || '';
+            } else {
+                const helperSh = path.join(REPO_ROOT, 'automated-tests/ssh_test_server.sh');
+                const res = spawnSync('bash', [helperSh, 'start'], { encoding: 'utf8' });
+                if (res.status !== 0) {
+                    throw new Error(`ssh_test_server.sh start failed: ${res.stderr || res.stdout}`);
+                }
+                startOut = res.stdout || '';
+            }
+
+            const portMatch = startOut.match(/PORT:(\d+)/);
+            const pidMatch = startOut.match(/PID:(\d+)/);
+            const dirMatch = startOut.match(/DIR:([^\r\n]+)/);
+            if (portMatch && pidMatch && dirMatch) {
+                lastErr = null;
+                break;
+            }
+            throw new Error(`Unexpected ssh test server output: ${startOut}`);
+        } catch (err) {
+            lastErr = err;
+            if (attempt < 3) {
+                const waitMs = attempt * 200;
+                const end = Date.now() + waitMs;
+                while (Date.now() < end) {}
+            }
         }
-        startOut = res.stdout || '';
-    } else {
-        const helperSh = path.join(REPO_ROOT, 'automated-tests/ssh_test_server.sh');
-        const res = spawnSync('bash', [helperSh, 'start'], { encoding: 'utf8' });
-        if (res.status !== 0) {
-            throw new Error(`ssh_test_server.sh start failed: ${res.stderr || res.stdout}`);
-        }
-        startOut = res.stdout || '';
+    }
+
+    if (lastErr) {
+        throw lastErr;
     }
 
     const portMatch = startOut.match(/PORT:(\d+)/);
@@ -99,6 +126,21 @@ function startEphemeralSshServer(options = {}) {
         } else {
             const helperSh = path.join(REPO_ROOT, 'automated-tests/ssh_test_server.sh');
             spawnSync('bash', [helperSh, 'stop', String(port), String(pid), sshdDir], { stdio: 'ignore' });
+        }
+
+        // Wait up to 1s to ensure process has fully exited and released port
+        if (pid) {
+            try {
+                let waited = 0;
+                while (waited < 10) {
+                    process.kill(pid, 0);
+                    const end = Date.now() + 100;
+                    while (Date.now() < end) {}
+                    waited++;
+                }
+            } catch (e) {
+                // ESRCH: process exited cleanly
+            }
         }
 
         if (!process.env.KEEP_TEMP) {

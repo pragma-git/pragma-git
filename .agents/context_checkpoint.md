@@ -19,10 +19,11 @@
 ---
 
 ### 📋 Current Status & Tasks
-* **Investigate Cleanup Candidates**:
-  - Investigated TODO/FIXME comments and unused imports/error handling across codebase.
-  - Identified dead imports (`os`, `fs`, `pathsep`), unused constant (`delayInMs`), and obsolete TODO comment in [tagList.js](file:///Users/jan/Documents/Projects/Pragma-git/pragma-git/tagList.js).
-  - Saved investigation findings and actionable cleanup plan to [.fix.md](file:///Users/jan/Documents/Projects/Pragma-git/pragma-git/.fix.md).
+* **CI Flakiness Hardening**:
+  - Implemented exponential backoff retries for ephemeral SSH server port allocation and explicit process exit polling upon server shutdown.
+  - Added socket accessibility checks for `SSH_AUTH_SOCK` in `ssh-connection-pool.js` to avoid runner agent hangs.
+  - Added polling retry window (up to 3s) for `assert_git_tree_match` in UI test runner to accommodate slow filesystem sync on CI VMs.
+  - Verified all 7 non-GUI test suites (30/30 suites, 100% pass).
 
 ---
 

@@ -51,15 +51,37 @@ class UIFixtures {
         this.clientKeyPub = `${this.clientKey}.pub`;
         execSync(`ssh-keygen -q -t ed25519 -N "" -f "${this.clientKey}"`);
 
-        // Start ephemeral sshd
+        // Start ephemeral sshd with retry logic on port contention
         const useNodeSshd = process.platform === 'win32' || process.env.PRAGMA_FORCE_NODE_SSHD === '1';
         this.useNodeSshd = useNodeSshd;
         let startOut = '';
-        if (useNodeSshd) {
-            startOut = execSync(`"${process.execPath}" "${sshJs}" start`, { encoding: 'utf8' });
-        } else {
-            startOut = execSync(`bash "${sshScript}" start`, { encoding: 'utf8' });
+        let lastErr = null;
+
+        for (let attempt = 1; attempt <= 3; attempt++) {
+            try {
+                if (useNodeSshd) {
+                    startOut = execSync(`"${process.execPath}" "${sshJs}" start`, { encoding: 'utf8' });
+                } else {
+                    startOut = execSync(`bash "${sshScript}" start`, { encoding: 'utf8' });
+                }
+                const portMatch = startOut.match(/PORT:(\d+)/);
+                const pidMatch = startOut.match(/PID:(\d+)/);
+                if (portMatch && pidMatch) {
+                    lastErr = null;
+                    break;
+                }
+                throw new Error(`Failed to start test sshd: ${startOut}`);
+            } catch (err) {
+                lastErr = err;
+                if (attempt < 3) {
+                    execSync(process.platform === 'win32' ? 'timeout /t 1 >nul 2>&1' : 'sleep 0.5');
+                }
+            }
         }
+        if (lastErr) {
+            throw lastErr;
+        }
+
         const portMatch = startOut.match(/PORT:(\d+)/);
         const pidMatch = startOut.match(/PID:(\d+)/);
         const dirMatch = startOut.match(/DIR:([^\r\n]+)/);

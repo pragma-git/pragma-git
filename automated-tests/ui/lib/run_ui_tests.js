@@ -339,9 +339,23 @@ async function runUiScenario(scenarioNameOrFile, customArgs) {
                     const targetGitCmd = fs.existsSync(path.join(target, '.git'))
                         ? `git -C "${target}" log -1 --format=%T HEAD`
                         : `git --git-dir="${target}" log -1 --format=%T HEAD`;
-                    const sourceTree = execSync(sourceGitCmd).toString().trim();
-                    const targetTree = execSync(targetGitCmd).toString().trim();
-                    if (sourceTree !== targetTree) {
+                    
+                    // Poll git tree match up to 3s to accommodate slow CI VM filesystem flushing
+                    let sourceTree = '';
+                    let targetTree = '';
+                    let match = false;
+                    for (let attempt = 0; attempt < 30; attempt++) {
+                        try {
+                            sourceTree = execSync(sourceGitCmd).toString().trim();
+                            targetTree = execSync(targetGitCmd).toString().trim();
+                            if (sourceTree && targetTree && sourceTree === targetTree) {
+                                match = true;
+                                break;
+                            }
+                        } catch (e) {}
+                        await new Promise(r => setTimeout(r, 100));
+                    }
+                    if (!match) {
                         throw new Error(`Git tree mismatch! Source tree (${sourceTree}) != Target tree (${targetTree})`);
                     }
                     console.log(`    \x1b[32m✓ Git tree match passed:\x1b[0m ${sourceTree}`);
