@@ -144,10 +144,6 @@ async function initSshFileBrowser() {
         });
     }
 
-    window.addEventListener('resize', () => {
-        renderBreadcrumbs();
-    });
-
     // Keyboard shortcuts (Cmd+R on macOS, Ctrl+R on Windows/Linux) to refresh directory
     window.addEventListener('keydown', (e) => {
         if ((e.metaKey || e.ctrlKey) && (e.key === 'r' || e.key === 'R' || e.keyCode === 82)) {
@@ -161,97 +157,14 @@ async function initSshFileBrowser() {
     await loadDirectory('');
 }
 
-function buildBreadcrumbNode(item) {
-    let span = document.createElement('span');
-    if (item.isEllipsis) {
-        span.className = 'breadcrumb-ellipsis';
-        span.textContent = '...';
-        if (item.title) span.title = item.title;
-        return span;
-    }
-    span.className = 'breadcrumb-segment' + (item.isLast ? ' active' : '');
-    span.textContent = item.label;
-    if (!item.isLast) {
-        span.onclick = () => loadDirectory(item.targetPath);
-    }
-    return span;
-}
-
-function populateBreadcrumbElements(container, items) {
-    container.innerHTML = '';
-    for (let i = 0; i < items.length; i++) {
-        if (i > 0) {
-            let sep = document.createElement('span');
-            sep.className = 'breadcrumb-sep';
-            sep.textContent = '/';
-            container.appendChild(sep);
-        }
-        container.appendChild(buildBreadcrumbNode(items[i]));
-    }
-}
-
-function renderBreadcrumbs() {
-    let trail = document.getElementById('breadcrumbTrail');
-    let upBtn = document.getElementById('upFolderBtn');
-    if (!trail) return;
-
-    let parts = currentSubPath ? currentSubPath.split('/').filter(Boolean) : [];
-    if (upBtn) {
-        upBtn.disabled = (parts.length === 0);
-    }
-
-    let fullFullPathTitle = currentSubPath ? `${repoName}/${currentSubPath}` : repoName;
-    trail.title = fullFullPathTitle;
-
-    // Build full list of segment objects: [HOME, seg1, seg2, ..., lastSeg]
-    let segments = [
-        {
-            label: `🏠 ${repoName}`,
-            targetPath: '',
-            isLast: parts.length === 0
-        }
-    ];
-
-    let accumulated = '';
-    for (let i = 0; i < parts.length; i++) {
-        accumulated = accumulated ? `${accumulated}/${parts[i]}` : parts[i];
-        segments.push({
-            label: parts[i],
-            targetPath: accumulated,
-            isLast: i === parts.length - 1
-        });
-    }
-
-    // 1. Try full path: HOME / seg1 / seg2 / ... / lastSeg
-    populateBreadcrumbElements(trail, segments);
-    if (parts.length === 0 || trail.clientWidth === 0 || trail.scrollWidth <= trail.clientWidth) {
-        return;
-    }
-
-    // 2. Progressive truncation keeping HOME + ... + as many trailing segments as fit (ensuring last is visible)
-    let ellipsisItem = { isEllipsis: true, title: fullFullPathTitle };
-    for (let startIdx = 2; startIdx <= segments.length - 1; startIdx++) {
-        let candidate = [segments[0], ellipsisItem, ...segments.slice(startIdx)];
-        populateBreadcrumbElements(trail, candidate);
-        if (trail.scrollWidth <= trail.clientWidth) {
-            return;
-        }
-    }
-
-    // 3. Fallback when even HOME / ... / lastSeg is too wide: write "... / lastSeg"
-    let minimalCandidate = [ellipsisItem, segments[segments.length - 1]];
-    populateBreadcrumbElements(trail, minimalCandidate);
-}
-
 async function loadDirectory(subPath) {
     let cleanSub = (subPath || '').replace(/^\/+|\/+$/g, '');
     currentSubPath = cleanSub;
-    renderBreadcrumbs();
     updateEditorHeaderInfo();
 
     let tbody = document.getElementById('fileTableBody');
     if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="2" class="empty-msg">Loading remote directory...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="1" class="empty-msg">Loading remote directory...</td></tr>';
     }
 
     try {
@@ -261,7 +174,7 @@ async function loadDirectory(subPath) {
     } catch (err) {
         console.error('Failed listing remote directory:', err);
         if (tbody) {
-            tbody.innerHTML = `<tr><td colspan="2" class="empty-msg" style="color: var(--red-text);">Failed to load directory: ${escapeHtml(err.message || String(err))}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="1" class="empty-msg" style="color: var(--red-text);">Failed to load directory: ${escapeHtml(err.message || String(err))}</td></tr>`;
         }
     }
 }
@@ -271,32 +184,29 @@ function renderDirectoryTable() {
     if (!tbody) return;
     tbody.innerHTML = '';
 
-    // Parent directory '..' row when inside a subfolder
-    if (currentSubPath !== '') {
-        let upRow = tbody.insertRow();
-        upRow.className = 'entry-row';
+    // Parent directory '..' row
+    let upRow = tbody.insertRow();
+    upRow.className = 'entry-row';
+    let isRoot = (currentSubPath === '');
+    if (isRoot) {
+        upRow.title = 'Already at root folder';
+        upRow.style.opacity = '0.5';
+        upRow.style.cursor = 'default';
+    } else {
         upRow.title = 'Double-click to go to parent folder';
         upRow.ondblclick = () => navigateUp();
-
-        let nameCell = upRow.insertCell();
-        nameCell.innerHTML = `<span class="entry-icon"><img class="folder-img-icon" src="images/folder.png" alt="folder" /></span><span class="folder-name">..</span>`;
-
-        let actionCell = upRow.insertCell();
-        actionCell.className = 'action-col';
-        let upLink = document.createElement('a');
-        upLink.className = 'linkLike';
-        upLink.textContent = '(up)';
-        upLink.onclick = (e) => {
-            e.stopPropagation();
-            navigateUp();
-        };
-        actionCell.appendChild(upLink);
     }
+
+    let nameCell = upRow.insertCell();
+    let upIconSvg = `<svg class="up-svg-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">`
+        + `<path d="M8 2L2.5 8H6V14H10V8H13.5L8 2Z" fill="white" stroke="white" stroke-width="1.2" stroke-linejoin="round"/>`
+        + `</svg>`;
+    nameCell.innerHTML = `<span class="entry-icon">${upIconSvg}</span><span class="folder-name">..</span>`;
 
     if (currentEntries.length === 0) {
         let emptyRow = tbody.insertRow();
         let cell = emptyRow.insertCell();
-        cell.colSpan = 2;
+        cell.colSpan = 1;
         cell.className = 'empty-msg';
         cell.textContent = '(This folder is empty)';
         return;
@@ -307,23 +217,12 @@ function renderDirectoryTable() {
         row.className = 'entry-row';
 
         let nameCell = row.insertCell();
-        let actionCell = row.insertCell();
-        actionCell.className = 'action-col';
 
         if (entry.isDirectory) {
             row.title = `Double-click to open folder "${entry.name}"`;
             row.ondblclick = () => loadDirectory(entry.relativePath);
 
             nameCell.innerHTML = `<span class="entry-icon"><img class="folder-img-icon" src="images/folder.png" alt="folder" /></span><span class="folder-name">${escapeHtml(entry.name)}/</span>`;
-
-            let openLink = document.createElement('a');
-            openLink.className = 'linkLike';
-            openLink.textContent = '(open)';
-            openLink.onclick = (e) => {
-                e.stopPropagation();
-                loadDirectory(entry.relativePath);
-            };
-            actionCell.appendChild(openLink);
         } else {
             row.title = `Double-click to edit "${entry.name}"`;
             row.ondblclick = () => openRemoteFile(entry.relativePath);
@@ -335,15 +234,6 @@ function renderDirectoryTable() {
                 + `<path d="M8 1.5V5H11.5" fill="none" stroke="#222" stroke-width="1" stroke-linejoin="round"/>`
                 + `</svg>`;
             nameCell.innerHTML = `<span class="entry-icon">${fileIconSvg}</span><span>${escapeHtml(entry.name)}</span>${badgeHtml}`;
-
-            let editLink = document.createElement('a');
-            editLink.className = 'linkLike';
-            editLink.textContent = '(edit)';
-            editLink.onclick = (e) => {
-                e.stopPropagation();
-                openRemoteFile(entry.relativePath);
-            };
-            actionCell.appendChild(editLink);
         }
     }
 }

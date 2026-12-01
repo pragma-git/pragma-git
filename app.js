@@ -8868,7 +8868,7 @@ function showSshFileBrowser(sshFolder) {
 
     let repoName = sshFolder.split('/').filter(Boolean).pop() || sshFolder;
     let title = `SSH Server Files - ${repoName}`;
-    let browserSize = getSensibleWindowSize(850, 750);
+    let browserSize = getSensibleWindowSize(650, 720);
     let url = 'sshFileBrowser.html?repo=' + encodeURIComponent(sshFolder);
 
     // If an SSH file browser is already open, offset the new window by ~20px down and right

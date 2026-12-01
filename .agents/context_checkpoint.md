@@ -19,11 +19,12 @@
 ---
 
 ### 📋 Current Status & Tasks
-* **CI Flakiness Hardening**:
-  - Implemented exponential backoff retries for ephemeral SSH server port allocation and explicit process exit polling upon server shutdown.
-  - Added socket accessibility checks for `SSH_AUTH_SOCK` in `ssh-connection-pool.js` to avoid runner agent hangs.
-  - Added polling retry window (up to 3s) for `assert_git_tree_match` in UI test runner to accommodate slow filesystem sync on CI VMs.
-  - Verified all 7 non-GUI test suites (30/30 suites, 100% pass).
+* **SSH File Browser UI Streamlined & Help Updated**:
+  - Resized default window dimensions to 650x720 in `app.js`.
+  - Removed top breadcrumb/Up toolbar and redundant "Action" column in `sshFileBrowser.html` and `sshFileBrowser.js`.
+  - Added a permanent `..` parent directory top row with an Up-arrow SVG icon supporting light and dark themes (disabled/dimmed when at root).
+  - Fixed open files sync status truncation by relaxing fixed table layout and auto-sizing `.sync-status`.
+  - Updated help documentation in `HELP/SSH File Browser.html` to reflect streamlined UI (direct double-clicking, permanent `..` row with Up icon, removed breadcrumb pane/action column, built-in vs external editor close handling, and explicit mention of external editor configuration under Settings Software tab).
 
 ---
 

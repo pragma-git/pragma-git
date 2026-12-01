@@ -270,9 +270,29 @@
             border: 1px solid var(--blockTextHighlight-border);
         }
 
-        .action-col {
-            width: 90px;
-            text-align: right;
+        .up-svg-icon {
+            width: 17px;
+            height: 17px;
+            vertical-align: middle;
+            user-select: none;
+            -webkit-user-drag: none;
+            transition: filter 0.1s ease;
+        }
+
+        body.light .up-svg-icon {
+            filter: var(--titlebar-icon-filter, brightness(0.35));
+        }
+
+        body.light .entry-row:hover .up-svg-icon {
+            filter: var(--titlebar-icon-hover-filter, brightness(0.05));
+        }
+
+        body.dark .up-svg-icon {
+            filter: var(--titlebar-icon-filter, none);
+        }
+
+        body.dark .entry-row:hover .up-svg-icon {
+            filter: brightness(1.2);
         }
 
         .open-files-section {
@@ -305,7 +325,6 @@
         table.open-files-table {
             width: 100%;
             border-collapse: collapse;
-            table-layout: fixed;
         }
 
         table.open-files-table tr {
@@ -331,7 +350,11 @@
         }
 
         .sync-status {
-            width: 185px;
+            width: auto;
+            white-space: nowrap;
+            flex-shrink: 0;
+            padding-left: 10px;
+            padding-right: 10px;
             font-size: 9.5pt;
             text-align: right;
         }
@@ -408,25 +431,16 @@
         </div>
         <div class="repo-url-bar" id="repoSshUrlSpan"></div>
 
-        <!-- Path / Breadcrumb Bar (Up button on the right) -->
-        <div class="toolbar">
-            <div class="breadcrumb-area">
-                <div id="breadcrumbTrail" class="breadcrumb-trail"></div>
-            </div>
-            <button type="button" id="upFolderBtn" class="toolbar-btn" onclick="navigateUp()" title="Go to parent folder">&#x2B06; Up</button>
-        </div>
-
         <!-- Directory Contents -->
         <div class="file-list-wrapper">
             <table class="file-table">
                 <thead>
                     <tr>
                         <th>Name (double-click to open folder or edit file)</th>
-                        <th class="action-col">Action</th>
                     </tr>
                 </thead>
                 <tbody id="fileTableBody">
-                    <tr><td colspan="2" class="empty-msg">Loading remote directory...</td></tr>
+                    <tr><td colspan="1" class="empty-msg">Loading remote directory...</td></tr>
                 </tbody>
             </table>
         </div>
