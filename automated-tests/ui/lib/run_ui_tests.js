@@ -283,6 +283,12 @@ async function runUiScenario(scenarioNameOrFile, customArgs) {
                     await currentCDP.waitForSelector(selector, step.timeout || 15000);
                     break;
                 }
+                case 'wait_for_visible': {
+                    const selector = resolveTemplate(step.selector);
+                    console.log(`    Waiting for visible selector "${selector}"...`);
+                    await currentCDP.waitForVisible(selector, step.timeout || 15000);
+                    break;
+                }
                 case 'wait_for_text': {
                     const selector = resolveTemplate(step.selector);
                     const text = resolveTemplate(step.text);
@@ -304,10 +310,7 @@ async function runUiScenario(scenarioNameOrFile, customArgs) {
                 case 'assert_text': {
                     const selector = resolveTemplate(step.selector);
                     const expected = resolveTemplate(step.expected);
-                    const actual = await currentCDP.getText(selector);
-                    if (!actual.includes(expected)) {
-                        throw new Error(`Assertion failed: expected "${expected}" in "${selector}", but got: "${actual}"`);
-                    }
+                    await currentCDP.waitForText(selector, expected, step.timeout || 10000);
                     console.log(`    \x1b[32m✓ Assertion passed:\x1b[0m "${selector}" contains "${expected}"`);
                     break;
                 }

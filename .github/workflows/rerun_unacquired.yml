@@ -11,23 +11,52 @@ permissions:
 jobs:
   rerun-if-unacquired:
     if: >-
-      github.event.workflow_run.conclusion == 'failure' &&
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled') &&
       github.event.workflow_run.run_attempt < 3
     runs-on: ubuntu-latest
     steps:
-      - name: Check failed jobs and rerun if runner was not acquired
+      - name: Check failed/cancelled jobs and rerun if runner was not acquired
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           REPO: ${{ github.repository }}
         run: |
           jobs_json=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/jobs")
-          failed_count=$(echo "$jobs_json" | jq '[.jobs[] | select(.conclusion == "failure")] | length')
-          unacquired_count=$(echo "$jobs_json" | jq '[.jobs[] | select(.conclusion == "failure" and ((.steps | length) == 0))] | length')
-          echo "Failed jobs: $failed_count, unacquired (0 steps): $unacquired_count"
-          if [ "$failed_count" -gt 0 ] && [ "$failed_count" -eq "$unacquired_count" ]; then
-            echo "All failures were unacquired runners. Triggering rerun of failed jobs..."
+          bad_jobs=$(echo "$jobs_json" | jq -c '[.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")]')
+          bad_count=$(echo "$bad_jobs" | jq 'length')
+
+          if [ "$bad_count" -eq 0 ]; then
+            echo "No failed or cancelled jobs found."
+            exit 0
+          fi
+
+          all_unacquired=true
+          for row in $(echo "$bad_jobs" | jq -r '.[] | @base64'); do
+            job=$(echo "$row" | base64 --decode)
+            job_id=$(echo "$job" | jq -r '.id')
+            conclusion=$(echo "$job" | jq -r '.conclusion')
+            steps_count=$(echo "$job" | jq -r '.steps | length')
+
+            if [ "$steps_count" -ne 0 ]; then
+              echo "Job $job_id ($conclusion) started $steps_count steps; not an unacquired runner."
+              all_unacquired=false
+              break
+            fi
+
+            if [ "$conclusion" = "cancelled" ]; then
+              annotations=$(gh api "repos/${REPO}/check-runs/${job_id}/annotations" || echo "[]")
+              has_unacquired_msg=$(echo "$annotations" | jq '[.[] | select(.message | contains("The job was not acquired by Runner"))] | length')
+              if [ "$has_unacquired_msg" -eq 0 ]; then
+                echo "Job $job_id was cancelled without 'The job was not acquired by Runner' annotation (likely manual cancel)."
+                all_unacquired=false
+                break
+              fi
+            fi
+          done
+
+          if [ "$all_unacquired" = true ]; then
+            echo "All $bad_count failed/cancelled jobs were unacquired runners. Triggering rerun of failed jobs..."
             gh api -X POST "repos/${REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs"
           else
-            echo "At least one job failed after starting steps; not auto-rerunning."
+            echo "Not auto-rerunning."
           fi

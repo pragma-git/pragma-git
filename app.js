@@ -870,7 +870,7 @@ async function _callback( name, event){
         break;
       }
       case 'clicked-pull-button': {
-        gitPull();
+        await gitPull();
 
         await updateGraphWindow();
         await updateChangedListWindow();
@@ -6203,7 +6203,8 @@ async function gitPush( forcePush){
                     
                     // Helpful dialog if possible:
                     if (  (err.toString()).includes('tip of your current branch is behind')   ||
-                          ( err.toString()).includes('not have locally')   ){
+                          (err.toString()).includes('not have locally')   ||
+                          (err.toString()).includes('non-fast-forward')   ){
                         // Give context-aware options to 'pull' or 'push --force'
                         await showForcePushOrPullPushDialog();
                         return;

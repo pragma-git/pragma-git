@@ -19,11 +19,17 @@
 ---
 
 ### 📋 Current Status & Tasks
+* **UI Test & App Pull Robustness Fixes**:
+  - Updated `app.js` (`clicked-pull-button`) to `await gitPull()` before refreshing Graph/ChangedList windows, avoiding concurrent git operations on Windows, and updated `push()` to also match `non-fast-forward` rejections so `#forcePushOrPullPushDialog` opens even with `--porcelain` output.
+  - Updated `automated-tests/ui/lib/cdp_client.js` (`waitForSelector`, `isVisible`, added `waitForVisible`, and pinned evaluated promises in `eval` on `window.__cdpPendingPromises` to prevent V8/NW.js `Promise was collected` errors) so elements inside closed `<dialog>` elements are not treated as present/clickable.
+  - Updated `automated-tests/ui/lib/run_ui_tests.js` so `assert_text` uses `waitForText` (waiting for dialogs/elements to open and populate) and added `wait_for_visible`.
+  - Updated `automated-tests/ui/lib/ui_fixtures.js` (`teardown`) to kill the full NW.js process tree on Windows via `taskkill /PID ... /T /F`.
+  - Replaced hardcoded `wait` sleeps in `test_02_pull_uncommitted_warning.yaml` and `test_03_merge_upstream.yaml` with deterministic polling.
 * **CI Robustness Fixes**:
   - Updated `automated-tests/non_gui/app_function_calls/test_06_ssh_file_browser_editor_awareness.js` to mock `util` (`isNonTextFile`, `openInOsDefaultApp`) and `gui` in `browserSandbox` after `sshFileBrowser.js` began using `util_module`.
   - Added `generateValidatedEd25519KeyPair()` in `ssh_folder/ssh-connection-pool.js` (reused in `automated-tests/ssh_test_server.js`) to validate generated ED25519 keys with `ssh2Utils.parseKey()` and retry on intermittent `ssh2` `Malformed OpenSSH private key` output.
-  - Added `.github/workflows/rerun_unacquired.yml` to automatically rerun failed CI jobs when all failures are unacquired hosted runners (`steps | length == 0`, capped at `run_attempt < 3`).
-  - Updated `apis_github_and_others/github.com.js` (and `automated-tests/non_gui/apis/test_04_ci_status.js`) so GitHub CI status links select `failRun || pendingRun || successRun || firstRun` and strip `/job/<id>` to open the full workflow run overview across all OSes.
+  - Updated `.github/workflows/rerun_unacquired.yml` to automatically rerun failed/cancelled CI jobs when all failures are unacquired hosted runners (`steps | length == 0`, and for `cancelled` jobs, verifying the `"The job was not acquired by Runner"` annotation, capped at `run_attempt < 3`).
+  - Updated `apis_github_and_others/github.com.js` (and `automated-tests/non_gui/apis/test_04_ci_status.js`) so GitHub CI status links select `failRun || pendingRun || successRun || firstRun` and strip `/job/<id>` and `/attempts/<id>` to open the full workflow run overview across all OSes.
 * **OS Default App First (with Editor Fallback) for Non-Text Files**:
   - Added shared `isNonTextFile` and `openInOsDefaultApp` helpers in `util_module.js` (using `isbinaryfile`, treating 0-byte files as text).
   - Updated `sshFileBrowser.js` / `sshFileBrowser.html`: non-text files open in the OS default app first (with fallback to configured editor) while keeping `chokidar` auto-sync active in **Open Files** so saved edits sync back to the SSH server.

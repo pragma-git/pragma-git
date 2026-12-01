@@ -115,8 +115,21 @@ class CDPClient {
     }
 
     async eval(expression) {
+        // Pin the evaluated promise on window until it settles so V8/NW.js GC
+        // cannot collect it mid-await and trigger CDP "Promise was collected".
+        const expr = expression.trim().replace(/;+\s*$/, '');
+        const wrapped = `(() => {
+            const p = Promise.resolve(${expr});
+            if (typeof window !== 'undefined') {
+                window.__cdpPendingPromises = window.__cdpPendingPromises || new Set();
+                window.__cdpPendingPromises.add(p);
+                const cleanup = () => window.__cdpPendingPromises.delete(p);
+                p.then(cleanup, cleanup);
+            }
+            return p;
+        })()`;
         const res = await this.send('Runtime.evaluate', {
-            expression,
+            expression: wrapped,
             returnByValue: true,
             awaitPromise: true
         });
@@ -168,6 +181,8 @@ class CDPClient {
         return this.eval(`(() => {
             const el = document.querySelector(${JSON.stringify(selector)});
             if (!el) return false;
+            const dlg = el.closest('dialog');
+            if (dlg && !dlg.open) return false;
             const style = window.getComputedStyle(el);
             return style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
         })()`);
@@ -176,7 +191,13 @@ class CDPClient {
     async waitForSelector(selector, timeoutMs = 10000) {
         const start = Date.now();
         while (Date.now() - start < timeoutMs) {
-            const found = await this.eval(`!!document.querySelector(${JSON.stringify(selector)})`);
+            const found = await this.eval(`(() => {
+                const el = document.querySelector(${JSON.stringify(selector)});
+                if (!el) return false;
+                const dlg = el.closest('dialog');
+                if (dlg && !dlg.open) return false;
+                return true;
+            })()`);
             if (found) return true;
             await new Promise(r => setTimeout(r, 100));
         }
@@ -185,7 +206,10 @@ class CDPClient {
             const snap = await this.eval(`(() => {
                 const q = (s) => { const el = document.querySelector(s); return el ? (el.innerText || el.textContent || el.value || '').trim() : ''; };
                 const alertDlg = document.getElementById('alertDialog');
+                const matched = document.querySelector(${JSON.stringify(selector)});
+                const closedDlg = matched ? matched.closest('dialog:not([open])') : null;
                 return JSON.stringify({
+                    matchedInClosedDialog: closedDlg ? closedDlg.id : null,
                     alertOpen: !!(alertDlg && alertDlg.open),
                     alertTitle: q('#alertTitle'),
                     alertMessage: q('#alertMessage').slice(0, 200),
@@ -197,6 +221,16 @@ class CDPClient {
             if (snap) diag = ` | DOM state: ${snap}`;
         } catch (e) {}
         throw new Error(`Timeout waiting for selector: ${selector}${diag}`);
+    }
+
+    async waitForVisible(selector, timeoutMs = 15000) {
+        const start = Date.now();
+        while (Date.now() - start < timeoutMs) {
+            const visible = await this.isVisible(selector);
+            if (visible) return true;
+            await new Promise(r => setTimeout(r, 100));
+        }
+        throw new Error(`Timeout waiting for visible selector: ${selector}`);
     }
 
     async waitForText(selector, expectedText, timeoutMs = 15000) {

@@ -73,8 +73,20 @@ steps:
 
   # 3. Wait for clean initial state
   - name: "Wait for Initial State Initialization"
-    action: wait
-    ms: 1200
+    action: eval
+    code: |-
+      (async () => {
+        const start = Date.now();
+        while (Date.now() - start < 15000) {
+          const st = await gitStatus();
+          if (st && st.current && !st.changedFiles) {
+            await _update();
+            return true;
+          }
+          await new Promise(r => setTimeout(r, 200));
+        }
+        throw new Error('Timed out waiting for initial gitStatus');
+      })()
     verify: "Pragma-git initializes repository status and caches branch list."
 
   # 4. Verify initial star badge is hidden (no upstream updates yet)
@@ -126,27 +138,30 @@ steps:
       })()
     verify: "Pragma-git fetches remote tracking status and marks upstream/main ahead."
 
-  # 7. Wait for UI to update
-  - name: "Wait for UI Refresh"
-    action: wait
-    ms: 1000
-    verify: "UI updates with new branch tracking state."
-
-  # 8. Verify Star Badge (★) and Tooltip on Merge Icon
-  - name: "Verify Upstream Merge Indicator Badge and Tooltip"
+  # 7. Wait for UI to update & Verify Star Badge (★) and Tooltip on Merge Icon
+  - name: "Wait for Upstream Merge Indicator Badge and Tooltip"
     action: eval
     code: |-
-      (() => {
+      (async () => {
+        const start = Date.now();
+        while (Date.now() - start < 15000) {
+          const badge = document.getElementById('top-titlebar-merge-badge');
+          const wrapper = document.getElementById('top-titlebar-merge-icon-wrapper');
+          const tooltip = wrapper ? (wrapper.getAttribute('data-tooltip') || '') : '';
+          if (badge && badge.style.display && badge.style.display !== 'none' && tooltip.includes('from upstream')) {
+            return true;
+          }
+          if (typeof cacheBranchList === 'function') await cacheBranchList();
+          await _update();
+          if (typeof updateUpstreamBadge === 'function') updateUpstreamBadge();
+          if (typeof updateMergeTooltip === 'function') updateMergeTooltip();
+          await new Promise(r => setTimeout(r, 200));
+        }
         const badge = document.getElementById('top-titlebar-merge-badge');
-        if (!badge || badge.style.display === 'none') {
-          const branches = (cachedBranchList && cachedBranchList.branches) ? Object.keys(cachedBranchList.branches) : [];
-          throw new Error(`Expected merge badge (★) to be visible after upstream update. Badge display: "${badge ? badge.style.display : 'no badge'}", branches: ${JSON.stringify(branches)}`);
-        }
         const wrapper = document.getElementById('top-titlebar-merge-icon-wrapper');
-        const tooltip = wrapper ? wrapper.getAttribute('data-tooltip') : '';
-        if (!tooltip.includes('from upstream')) {
-          throw new Error(`Expected merge tooltip to mention upstream updates, got: "${tooltip}"`);
-        }
+        const tooltip = wrapper ? (wrapper.getAttribute('data-tooltip') || '') : '';
+        const branches = (cachedBranchList && cachedBranchList.branches) ? Object.keys(cachedBranchList.branches) : [];
+        throw new Error(`Expected merge badge (★) and upstream tooltip. Badge display: "${badge ? badge.style.display : 'no badge'}", tooltip: "${tooltip}", branches: ${JSON.stringify(branches)}`);
       })()
     verify: |-
       - Merge icon displays star badge (★) on top-right corner.
@@ -231,30 +246,28 @@ steps:
       - Merge is stored/committed into local branch history.
       - Pragma-git transitions back to clean state.
 
-  # 14. Wait for commit operation and UI refresh
-  - name: "Wait for Commit to Finish and Refresh"
-    action: wait
-    ms: 2000
-    verify: "Commit concludes, branch tracking is refreshed."
-
-  # 15. Verify Upstream Badge is Now Hidden
-  - name: "Verify Merge Badge Disappears After Merge is Stored"
+  # 14. Wait for commit operation and UI refresh & Verify Upstream Badge is Now Hidden
+  - name: "Wait for Commit to Finish and Verify Merge Badge Disappears"
     action: eval
     code: |-
       (async () => {
-        if (typeof cacheBranchList === 'function') {
-          await cacheBranchList();
+        const start = Date.now();
+        while (Date.now() - start < 20000) {
+          const st = await gitStatus();
+          if (st && !st.changedFiles) {
+            if (typeof cacheBranchList === 'function') await cacheBranchList();
+            await _update();
+            if (typeof updateUpstreamBadge === 'function') updateUpstreamBadge();
+            const badge = document.getElementById('top-titlebar-merge-badge');
+            if (!badge || !badge.style.display || badge.style.display === 'none') {
+              return true;
+            }
+          }
+          await new Promise(r => setTimeout(r, 250));
         }
-        await _update();
-        if (typeof updateUpstreamBadge === 'function') {
-          updateUpstreamBadge();
-        }
-        const badge = document.getElementById('top-titlebar-merge-badge');
-        if (badge && badge.style.display && badge.style.display !== 'none') {
-          throw new Error('Merge badge should be hidden after upstream changes have been merged');
-        }
+        throw new Error('Timed out waiting for merge commit to finish and merge badge to disappear');
       })()
-    verify: "Star badge (★) is hidden now that upstream commits are incorporated into HEAD."
+    verify: "Commit concludes, branch tracking is refreshed, and star badge (★) is hidden."
 
   # 16. Verify Git Tree and Files Match Upstream
   - name: "Validate Local Cloned Files Contain Upstream Feature"

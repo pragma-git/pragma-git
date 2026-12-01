@@ -291,8 +291,8 @@ class github extends General_git_rest_api {
                                 let firstRun = runs[0];
                                 let selectedRun = failRun || pendingRun || successRun || firstRun;
                                 let rawUrl = (selectedRun && (selectedRun.html_url || selectedRun.details_url)) || null;
-                                // Link to the full workflow run (all OSes) rather than a single job
-                                let runUrl = rawUrl ? rawUrl.replace(/(\/actions\/runs\/\d+)\/job\/\d+.*$/, '$1') : null;
+                                // Link to the full workflow run (all OSes) rather than a single job or attempt
+                                let runUrl = rawUrl ? rawUrl.replace(/(\/actions\/runs\/\d+)(?:\/(?:job|attempts)\/\d+.*)?$/, '$1') : null;
 
                                 if (failRun) {
                                     hasFailure = true;

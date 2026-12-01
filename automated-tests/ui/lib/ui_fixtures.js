@@ -229,6 +229,9 @@ class UIFixtures {
 
     teardown(keepArtifacts = false) {
         if (this.nwProcess) {
+            if (process.platform === 'win32' && this.nwProcess.pid) {
+                try { execSync(`taskkill /PID ${this.nwProcess.pid} /T /F`, { stdio: 'ignore' }); } catch (e) {}
+            }
             try { this.nwProcess.kill('SIGKILL'); } catch (e) {}
             this.nwProcess = null;
         }
