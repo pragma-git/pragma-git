@@ -22,7 +22,7 @@
 * **OS Default App First (with Editor Fallback) for Non-Text Files**:
   - Added shared `isNonTextFile` and `openInOsDefaultApp` helpers in `util_module.js` (using `isbinaryfile`, treating 0-byte files as text).
   - Updated `sshFileBrowser.js` / `sshFileBrowser.html`: non-text files open in the OS default app first (with fallback to configured editor) while keeping `chokidar` auto-sync active in **Open Files** so saved edits sync back to the SSH server.
-  - Updated `listChanged.js`: `(edit)` and historical `(view)` open non-text files in the OS default app first (extracting raw historical bytes to a temp file), and added `(view)` for modified local binary files.
+  - Updated `listChanged.js` & `listChanged.html`: `(edit)` and historical `(view)` open non-text files in the OS default app first (extracting raw historical bytes to a temp file), and modified binary files in both working tree and History mode (local and SSH via `git diff --numstat`) display `(view*)` alongside `(diff)` with a conditional `#viewFootnote`, tooltip, and `Shift+click` support to open the previous (`HEAD` / `commit^` / pinned) version.
   - Updated `HELP/SSH File Browser.html` and `HELP/Modified Files.html`.
 * **SSH File Browser UI Streamlined & Help Updated**:
   - Resized default window dimensions to 650x720 in `app.js`, streamlined `..` parent row and open-files layout, and updated `HELP/SSH File Browser.html`.

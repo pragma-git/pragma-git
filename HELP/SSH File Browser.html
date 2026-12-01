@@ -69,9 +69,9 @@ The file browser is designed to be clean, fast, and keyboard-friendly:
 Pragma-git allows you to edit remote files with zero manual upload/download steps:
 <ol>
     <li><b>Opening a file:</b> Double-click any file in the list. Pragma-git securely fetches the file over SSH into an isolated temporary folder. Text files open in your configured editor; non-text/binary files (images, PDFs, documents, etc.) automatically open in your OS default application first, falling back to your configured editor if no default viewer is registered.</li>
-    <li><b>Watching changes:</b> The file is added to the <b>Open Files</b> panel at the bottom of the window, with an <code>open</code> badge next to its name in the directory table. A background file watcher monitors your local copy for modifications.</li>
-    <li><b>Automatic upload on save:</b> Whenever you save the file in your editor (<kbd>Cmd</kbd>+<kbd>S</kbd> / <kbd>Ctrl</kbd>+<kbd>S</kbd>), Pragma-git detects the write and immediately synchronizes the change back to the remote SSH server. The live status displays <span style="color: var(--green-text); font-weight: bold;">✓ Synced HH:MM:SS</span>, and Pragma-git automatically updates the Git repository status and changed file badges.</li>
-    <li><b>Focusing opened files:</b> Click any file path in the <b>Open Files</b> panel to bring that file and its editor back into focus.</li>
+    <li><b>Watching changes:</b> The file is added to the <b>Open Files</b> panel at the bottom of the window, with an <code>open</code> badge next to its name in the directory table. A background file watcher monitors your local copy for modifications (both for external editors and for non-text files opened in your OS default application).</li>
+    <li><b>Automatic upload on save:</b> Whenever you save the file in your editor or default application (<kbd>Cmd</kbd>+<kbd>S</kbd> / <kbd>Ctrl</kbd>+<kbd>S</kbd>), Pragma-git detects the write and immediately synchronizes the change back to the remote SSH server. The live status displays <span style="color: var(--green-text); font-weight: bold;">✓ Synced HH:MM:SS</span>, and Pragma-git automatically updates the Git repository status and changed file badges.</li>
+    <li><b>Focusing opened files:</b> Click any file path in the <b>Open Files</b> panel to bring that file and its editor or default application back into focus.</li>
     <li><b>Stopping synchronization:</b> Click the <b>✕</b> button next to a file in the Open Files list to stop watching and remove it from auto-sync.</li>
 </ol>
 </p>
@@ -80,7 +80,7 @@ Pragma-git allows you to edit remote files with zero manual upload/download step
 <p>
 The currently active editor is displayed in the upper-right corner of the window (e.g. <code>Editor: pragma-merge</code>).
 <br><br>
-External editors are configured in <b>Settings</b> under the <b>Software</b> tab (<b>Settings &rarr; Software &rarr; Git &amp; system tools &rarr; Editor</b>):
+External editors (used for text files, and as a fallback when no OS default viewer exists for a non-text file) are configured in <b>Settings</b> under the <b>Software</b> tab (<b>Settings &rarr; Software &rarr; Git &amp; system tools &rarr; Editor</b>):
 <ul>
     <li><b>Empty (or <code>pragma-merge</code>):</b> Uses Pragma-git's built-in <code>pragma-merge</code> editor with syntax highlighting, inline diff, and instant save integration.</li>
     <li><b><code>system</code>:</b> Uses the default OS application registered for the file extension.</li>
@@ -102,6 +102,6 @@ Quick action buttons below the file list let you create items on the server with
 When closing the SSH File Browser while external files are still open and being watched:
 <ul>
     <li><b>Built-in editor (<code>pragma-merge</code>):</b> Closing the file browser is seamless—built-in editor tabs automatically manage their own lifecycle and close callbacks.</li>
-    <li><b>External editors:</b> If files are still being watched, Pragma-git displays a <b>Warning dialog</b> listing the open files. This provides a safe opportunity to save your pending edits before automatic syncing stops.</li>
+    <li><b>External editors &amp; OS default apps:</b> If files are still being watched, Pragma-git displays a <b>Warning dialog</b> listing the open files. This provides a safe opportunity to save your pending edits before automatic syncing stops.</li>
 </ul>
 </p>

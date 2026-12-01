@@ -346,6 +346,30 @@ async function _callback( name, event, event2){
         }
         case 'viewLocalFile': {
             let file = event;
+            let isShift = Boolean(event2 && event2.shiftKey);
+            if (isShift) {
+                try {
+                    const rawBuf = await fetchHistoricalBlobBuffer(folder, 'HEAD', file);
+                    if (rawBuf) {
+                        const viewDir = nodePath.join(os.tmpdir(), 'pragma-git-view');
+                        if (!fs.existsSync(viewDir)) {
+                            fs.mkdirSync(viewDir, { recursive: true });
+                        }
+                        const tempViewPath = nodePath.join(viewDir, `HEAD_${nodePath.basename(file)}`);
+                        fs.writeFileSync(tempViewPath, rawBuf);
+                        if (await tryOpenNonTextFile(tempViewPath)) {
+                            break;
+                        }
+                        if (opener && typeof opener.openPragmaMergeDirect === 'function') {
+                            opener.openPragmaMergeDirect(tempViewPath, '--ro', { root: folder });
+                            break;
+                        }
+                    }
+                } catch (prevErr) {
+                    console.warn('Failed opening previous (HEAD) binary version:', prevErr);
+                }
+                break;
+            }
             let localTargetPath = folder.startsWith('ssh:')
                 ? await sshGet(folder, file)
                 : nodePath.join(folder, file);
@@ -361,25 +385,32 @@ async function _callback( name, event, event2){
             console.log(event);
 
             let file = event;
-            let rw_switch = event2; // --rw or --ro  or --show 
+            let rw_switch = event2; // --rw or --ro  or --show or --show-prev
             
             let SSH_EDIT = ( folder.startsWith('ssh:') && rw_switch.startsWith('--rw') );
             
             // NOTE: pragma-merge.js knows to use the hash when finding --show
             //       so I don't need to supply the hash here
 
-            if (rw_switch && rw_switch.trim() === '--show') {
+            if (rw_switch && (rw_switch.trim() === '--show' || rw_switch.trim() === '--show-prev')) {
+                const targetCommit = (rw_switch.trim() === '--show-prev')
+                    ? ((localState.pinnedCommit && localState.pinnedCommit !== '') ? localState.pinnedCommit : `${localState.historyHash}^`)
+                    : localState.historyHash;
+                const tag = (rw_switch.trim() === '--show-prev') ? 'prev' : (localState.historyHash || 'hist').slice(0, 7);
                 try {
-                    const rawBuf = await fetchHistoricalBlobBuffer(folder, localState.historyHash, file);
-                    if (rawBuf && util.isNonTextFile(rawBuf)) {
+                    const rawBuf = await fetchHistoricalBlobBuffer(folder, targetCommit, file);
+                    if (rawBuf && (rw_switch.trim() === '--show-prev' || util.isNonTextFile(rawBuf))) {
                         const viewDir = nodePath.join(os.tmpdir(), 'pragma-git-view');
                         if (!fs.existsSync(viewDir)) {
                             fs.mkdirSync(viewDir, { recursive: true });
                         }
-                        const shortHash = (localState.historyHash || 'hist').slice(0, 7);
-                        const tempViewPath = nodePath.join(viewDir, `${shortHash}_${nodePath.basename(file)}`);
+                        const tempViewPath = nodePath.join(viewDir, `${tag}_${nodePath.basename(file)}`);
                         fs.writeFileSync(tempViewPath, rawBuf);
                         if (await tryOpenNonTextFile(tempViewPath)) {
+                            break;
+                        }
+                        if (rw_switch.trim() === '--show-prev' && opener && typeof opener.openPragmaMergeDirect === 'function') {
+                            opener.openPragmaMergeDirect(tempViewPath, '--ro', { root: folder });
                             break;
                         }
                     }
@@ -781,8 +812,20 @@ async function _callback( name, event, event2){
 
     function fetchHistoricalBlobBuffer(repoFolder, commitHash, relFilePath) {
         if (repoFolder && repoFolder.startsWith('ssh:')) {
-            return sshExec(repoFolder, `git show ${JSON.stringify(`${commitHash}:${relFilePath}`)} | base64`)
-                .then((b64) => Buffer.from(String(b64 || '').replace(/\s+/g, ''), 'base64'));
+            const sq = (s) => `'${String(s || '').replace(/'/g, "'\\''")}'`;
+            let remotePath = '';
+            try {
+                remotePath = decodeURIComponent(parseSshUrl(repoFolder).folder || '');
+            } catch (e) {
+                remotePath = parseSshUrl(repoFolder).folder || '';
+            }
+            const cmd = `git -C ${sq(remotePath)} show ${sq(`${commitHash}:${relFilePath}`)}`;
+            return _getPragmaSshPool().execCommand(repoFolder, cmd, { timeoutMs: 30000 }).then((res) => {
+                if (!res || res.exitCode !== 0) {
+                    throw new Error((res && res.stderr) ? res.stderr : `git show failed with code ${res ? res.exitCode : 'unknown'}`);
+                }
+                return res.stdoutBuffer;
+            });
         }
         return new Promise((resolve, reject) => {
             execFile(
@@ -881,17 +924,47 @@ async function isFileChangedSinceHEAD( changedFilesSinceHeadStruct, filePath ){
         return true;
     }
 }
+async function getBinaryChangedFilesSet() {
+    const binaryFiles = new Set();
+    try {
+        const repoFolder = state.repos[state.repoNumber].localFolder;
+        let cmd;
+        if (localState.mode == 'HISTORY') {
+            const commit = localState.historyHash;
+            if (!commit) return binaryFiles;
+            cmd = (localState.pinnedCommit && localState.pinnedCommit !== '')
+                ? ['diff', '--numstat', localState.pinnedCommit, commit]
+                : ['diff-tree', '--no-commit-id', '--numstat', '--root', '-r', commit];
+        } else {
+            cmd = ['diff', '--numstat', 'HEAD'];
+        }
+        const rawOut = await simpleGit(repoFolder).raw(cmd);
+        if (typeof rawOut === 'string') {
+            for (const line of rawOut.split(/\r?\n/)) {
+                const match = line.match(/^-\t-\t(.+)$/);
+                if (match && match[1]) {
+                    binaryFiles.add(match[1].replace(/"/g, ''));
+                }
+            }
+        }
+    } catch (err) {
+        // Ignore numstat errors (e.g. unborn HEAD)
+    }
+    return binaryFiles;
+}
 // Draw
 async function createFileTable(status_data) {
 
     var index = 10000; // Checkbox id
     let cell, row;
     let foundFiles = [];
+    let hasViewStarLink = false;
     
     let renamedStatusData;
     
     // This struct can be used to verify that HISTORY file is changed since HEAD :
     let changedFilesSinceHeadStruct =  await getChangedSinceHEAD( );  
+    const binaryModifiedFiles = await getBinaryChangedFilesSet();
     
 
         
@@ -1062,6 +1135,17 @@ async function createFileTable(status_data) {
                 let commit = localState.historyHash;
                 
                 cell.appendChild( diffLinkHistory( document, commit, file) );
+                if (typeOfChanged == 'modified' && binaryModifiedFiles.has(file)) {
+                    var histViewBinLink = document.createElement('span');
+                    histViewBinLink.setAttribute('class', "linkLike");
+                    histViewBinLink.setAttribute('title', "Click to open this commit's version in default viewer; Shift+click to open previous version");
+                    histViewBinLink.textContent = " (view*)";
+                    histViewBinLink.addEventListener('click', (e) => {
+                        _callback('editLinkHistory', file, (e && e.shiftKey) ? '--show-prev' : '--show ');
+                    });
+                    cell.appendChild(histViewBinLink);
+                    hasViewStarLink = true;
+                }
                 if ( fileIsChanged){  // Only show checkout if there is a difference to HEAD (confusing otherwise)
                     //cell.appendChild( fileCheckoutLink( document, commit, file, fileIsChanged) );
                 }
@@ -1074,12 +1158,16 @@ async function createFileTable(status_data) {
                 //cell.appendChild( diffLinkHistory( document, commit, file) );
                 cell.appendChild( diffLink( document, file));
 
-                if (typeOfChanged == 'modified' && fileFolder && !fileFolder.startsWith('ssh:') && util.isNonTextFile(nodePath.join(fileFolder, file))) {
+                if (typeOfChanged == 'modified' && (binaryModifiedFiles.has(file) || (fileFolder && !fileFolder.startsWith('ssh:') && util.isNonTextFile(nodePath.join(fileFolder, file))))) {
                     var viewBinLink = document.createElement('span');
                     viewBinLink.setAttribute('class', "linkLike");
-                    viewBinLink.setAttribute('onclick', "_callback('viewLocalFile', " + "'" + file + "') ");
-                    viewBinLink.textContent = " (view)";
+                    viewBinLink.setAttribute('title', "Click to open current version in default viewer; Shift+click to open previous (HEAD) version");
+                    viewBinLink.textContent = " (view*)";
+                    viewBinLink.addEventListener('click', (e) => {
+                        _callback('viewLocalFile', file, { shiftKey: Boolean(e && e.shiftKey) });
+                    });
                     cell.appendChild(viewBinLink);
+                    hasViewStarLink = true;
                 }
                 
                                     
@@ -1253,7 +1341,20 @@ async function createFileTable(status_data) {
     // Replace old tbody content with new tbody
     old_tbody.parentNode.replaceChild(tbody, old_tbody);
 
-    
+    // Show conditional footnote when (view*) is present on modified binary files
+    let viewFootnoteEl = document.getElementById('viewFootnote');
+    if (viewFootnoteEl) {
+        if (hasViewStarLink) {
+            viewFootnoteEl.style.display = 'block';
+            viewFootnoteEl.innerHTML = (localState.mode == 'HISTORY')
+                ? '<sup class="footnoteText">*</sup> <code>(view*)</code> opens this commit\'s version in the default viewer (not a diff). <b>Shift+click</b> opens the previous version.'
+                : '<sup class="footnoteText">*</sup> <code>(view*)</code> opens the current working-tree version in the default viewer (not a diff). <b>Shift+click</b> opens the previous (HEAD) version.';
+        } else {
+            viewFootnoteEl.style.display = 'none';
+            viewFootnoteEl.innerHTML = '';
+        }
+    }
+
     return foundFiles;
 }
 
