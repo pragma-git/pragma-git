@@ -10,6 +10,7 @@ var fs = require('fs');
 var path = require('path');
 var chokidar = require('chokidar');
 const { exec } = require('child_process');
+const util = require('./util_module');
 
 var state = global.state;
 var localState = global.localState;
@@ -224,7 +225,7 @@ function renderDirectoryTable() {
 
             nameCell.innerHTML = `<span class="entry-icon"><img class="folder-img-icon" src="images/folder.png" alt="folder" /></span><span class="folder-name">${escapeHtml(entry.name)}/</span>`;
         } else {
-            row.title = `Double-click to edit "${entry.name}"`;
+            row.title = `Double-click to open "${entry.name}"`;
             row.ondblclick = () => openRemoteFile(entry.relativePath);
 
             let isWatched = openFilesMap.has(entry.relativePath);
@@ -260,10 +261,14 @@ async function openRemoteFile(relativePath) {
 
     try {
         let localTempPath = await sshGet(repoSshUrl, relativePath);
-        startWatchingFile(relativePath, localTempPath, { isBuiltInEditor: isBuiltInPragmaEditor() });
+        let nonText = util.isNonTextFile(localTempPath);
+        startWatchingFile(relativePath, localTempPath, {
+            isBuiltInEditor: !nonText && isBuiltInPragmaEditor(),
+            isDefaultApp: nonText
+        });
         renderDirectoryTable();
         renderOpenFilesList();
-        await launchEditorForFile(localTempPath, relativePath);
+        await launchEditorForFile(localTempPath, relativePath, { nonText });
     } catch (err) {
         console.error('Failed to open remote file:', err);
         showBrowserAlert('Failed to open remote file', `Could not download "${relativePath}" from server:\n${err.message || err}`);
@@ -312,7 +317,9 @@ function startWatchingFile(relativePath, localTempPath, options = {}) {
         localTempPath: localTempPath,
         watcher: watcher,
         isBuiltInEditor: builtIn,
-        status: builtIn ? `Open in Pragma-merge (${formatTime(new Date())})` : `Opened ${formatTime(new Date())}`,
+        status: builtIn
+            ? `Open in Pragma-merge (${formatTime(new Date())})`
+            : (options && options.isDefaultApp ? `Opened in default app (${formatTime(new Date())})` : `Opened ${formatTime(new Date())}`),
         statusClass: '',
         lastSyncedBuffer: initialBuffer,
         syncing: false,
@@ -398,11 +405,39 @@ async function focusOrReopenFile(relativePath) {
         }
     }
 
-    await launchEditorForFile(item.localTempPath, relativePath);
+    let nonText = util.isNonTextFile(item.localTempPath);
+    await launchEditorForFile(item.localTempPath, relativePath, { nonText });
 }
 
-async function launchEditorForFile(localTempPath, relativePath) {
+async function launchEditorForFile(localTempPath, relativePath, options = {}) {
     updateEditorHeaderInfo();
+
+    // 0. Non-text files: try OS default application first, falling back to configured editor
+    if (options && options.nonText) {
+        const osResult = await util.openInOsDefaultApp(localTempPath, gui.Shell);
+        if (osResult && osResult.opened) {
+            if (MAIN && typeof MAIN.pragmaLog === 'function') {
+                MAIN.pragmaLog(`SSH File Browser: opened non-text file "${relativePath}" in OS default app`);
+            }
+            return;
+        }
+        if (MAIN && typeof MAIN.pragmaLog === 'function') {
+            MAIN.pragmaLog(`SSH File Browser: no OS default app for "${relativePath}", falling back to configured editor`);
+        }
+        if (isBuiltInPragmaEditor()) {
+            let item = openFilesMap.get(relativePath);
+            if (item) {
+                if (item.watcher) {
+                    try { item.watcher.close(); } catch (e) {}
+                    item.watcher = null;
+                }
+                item.isBuiltInEditor = true;
+                item.status = `Open in Pragma-merge (${formatTime(new Date())})`;
+                renderOpenFilesList();
+            }
+        }
+    }
+
     let editorSetting = (global.state && global.state.tools && global.state.tools.editor)
         ? global.state.tools.editor.trim()
         : '';

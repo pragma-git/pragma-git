@@ -68,7 +68,7 @@ The file browser is designed to be clean, fast, and keyboard-friendly:
 <p>
 Pragma-git allows you to edit remote files with zero manual upload/download steps:
 <ol>
-    <li><b>Opening a file:</b> Double-click any file in the list. Pragma-git securely fetches the file over SSH into an isolated temporary folder and opens it in your editor.</li>
+    <li><b>Opening a file:</b> Double-click any file in the list. Pragma-git securely fetches the file over SSH into an isolated temporary folder. Text files open in your configured editor; non-text/binary files (images, PDFs, documents, etc.) automatically open in your OS default application first, falling back to your configured editor if no default viewer is registered.</li>
     <li><b>Watching changes:</b> The file is added to the <b>Open Files</b> panel at the bottom of the window, with an <code>open</code> badge next to its name in the directory table. A background file watcher monitors your local copy for modifications.</li>
     <li><b>Automatic upload on save:</b> Whenever you save the file in your editor (<kbd>Cmd</kbd>+<kbd>S</kbd> / <kbd>Ctrl</kbd>+<kbd>S</kbd>), Pragma-git detects the write and immediately synchronizes the change back to the remote SSH server. The live status displays <span style="color: var(--green-text); font-weight: bold;">✓ Synced HH:MM:SS</span>, and Pragma-git automatically updates the Git repository status and changed file badges.</li>
     <li><b>Focusing opened files:</b> Click any file path in the <b>Open Files</b> panel to bring that file and its editor back into focus.</li>

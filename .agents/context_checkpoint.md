@@ -19,12 +19,13 @@
 ---
 
 ### 📋 Current Status & Tasks
+* **OS Default App First (with Editor Fallback) for Non-Text Files**:
+  - Added shared `isNonTextFile` and `openInOsDefaultApp` helpers in `util_module.js` (using `isbinaryfile`, treating 0-byte files as text).
+  - Updated `sshFileBrowser.js` / `sshFileBrowser.html`: non-text files open in the OS default app first (with fallback to configured editor) while keeping `chokidar` auto-sync active in **Open Files** so saved edits sync back to the SSH server.
+  - Updated `listChanged.js`: `(edit)` and historical `(view)` open non-text files in the OS default app first (extracting raw historical bytes to a temp file), and added `(view)` for modified local binary files.
+  - Updated `HELP/SSH File Browser.html` and `HELP/Modified Files.html`.
 * **SSH File Browser UI Streamlined & Help Updated**:
-  - Resized default window dimensions to 650x720 in `app.js`.
-  - Removed top breadcrumb/Up toolbar and redundant "Action" column in `sshFileBrowser.html` and `sshFileBrowser.js`.
-  - Added a permanent `..` parent directory top row with an Up-arrow SVG icon supporting light and dark themes (disabled/dimmed when at root).
-  - Fixed open files sync status truncation by relaxing fixed table layout and auto-sizing `.sync-status`.
-  - Updated help documentation in `HELP/SSH File Browser.html` to reflect streamlined UI (direct double-clicking, permanent `..` row with Up icon, removed breadcrumb pane/action column, built-in vs external editor close handling, and explicit mention of external editor configuration under Settings Software tab).
+  - Resized default window dimensions to 650x720 in `app.js`, streamlined `..` parent row and open-files layout, and updated `HELP/SSH File Browser.html`.
 
 ---
 

@@ -9,6 +9,8 @@ var isPaused = false; // Stop timer. In console, type :  isPaused = true
 var gui = require("nw.gui"); // TODO : don't know if this will be needed
 var os = require('os');
 var fs = require('fs');
+const nodePath = require('path');
+const { exec, execFile } = require('child_process');
 const util = require('util_module');
         
 const pathsep = require('path').sep;  // Os-dependent path separator
@@ -342,6 +344,16 @@ async function _callback( name, event, event2){
 
             break;
         }
+        case 'viewLocalFile': {
+            let file = event;
+            let localTargetPath = folder.startsWith('ssh:')
+                ? await sshGet(folder, file)
+                : nodePath.join(folder, file);
+            if (!(await tryOpenNonTextFile(localTargetPath))) {
+                await _callback('editLinkHistory', event, '--ro ');
+            }
+            break;
+        }
         case 'editLinkHistory': {  // Used both for historical and uncommmitted new files
          
             // Three inputs
@@ -355,16 +367,39 @@ async function _callback( name, event, event2){
             
             // NOTE: pragma-merge.js knows to use the hash when finding --show
             //       so I don't need to supply the hash here
-            
-            
-            // If ssh-folder, the file has to be moved to client -- will change relative path to absolute path of temp-file
-            // ( Will transfer temp file back to URL when saving in pragma-merge)
-            let workingFolder = folder;
-            if ( SSH_EDIT){
-                let sshUrl = folder;
-                absoluteTempFilePath = await sshGet( sshUrl, file);  // Copies remote file from sshUrl (folder) to workingFolder
-                console.log(absoluteTempFilePath);
-                file = absoluteTempFilePath;
+
+            if (rw_switch && rw_switch.trim() === '--show') {
+                try {
+                    const rawBuf = await fetchHistoricalBlobBuffer(folder, localState.historyHash, file);
+                    if (rawBuf && util.isNonTextFile(rawBuf)) {
+                        const viewDir = nodePath.join(os.tmpdir(), 'pragma-git-view');
+                        if (!fs.existsSync(viewDir)) {
+                            fs.mkdirSync(viewDir, { recursive: true });
+                        }
+                        const shortHash = (localState.historyHash || 'hist').slice(0, 7);
+                        const tempViewPath = nodePath.join(viewDir, `${shortHash}_${nodePath.basename(file)}`);
+                        fs.writeFileSync(tempViewPath, rawBuf);
+                        if (await tryOpenNonTextFile(tempViewPath)) {
+                            break;
+                        }
+                    }
+                } catch (histErr) {
+                    console.warn('Historical binary check failed, falling back to pragma-merge:', histErr);
+                }
+            } else {
+                try {
+                    let localTargetPath = folder.startsWith('ssh:')
+                        ? await sshGet(folder, file)
+                        : nodePath.join(folder, file);
+                    if (SSH_EDIT) {
+                        file = localTargetPath;
+                    }
+                    if (await tryOpenNonTextFile(localTargetPath)) {
+                        break;
+                    }
+                } catch (nonTextErr) {
+                    console.warn('Non-text file check failed, falling back to pragma-merge:', nonTextErr);
+                }
             }
             
 
@@ -690,6 +725,81 @@ async function _callback( name, event, event2){
     };
     window.makeListOfUnstagedFiles = makeListOfUnstagedFiles;
 
+    async function launchConfiguredExternalEditor(targetFilePath) {
+        let editorSetting = (global.state && global.state.tools && global.state.tools.editor)
+            ? global.state.tools.editor.trim()
+            : '';
+        let lowerEditor = editorSetting.toLowerCase();
+        if (lowerEditor === '' || lowerEditor === 'pragma-merge' || lowerEditor === 'pragma-git') {
+            return false;
+        }
+        if (lowerEditor === 'system') {
+            gui.Shell.openItem(nodePath.resolve(targetFilePath));
+            return true;
+        }
+        let fileDir = nodePath.dirname(nodePath.resolve(targetFilePath));
+        let targetFile = (process.platform === 'win32') ? nodePath.normalize(targetFilePath) : targetFilePath;
+        try {
+            if (opener && typeof opener.multiPlatformExecSync === 'function') {
+                await opener.multiPlatformExecSync(fileDir, `which "${editorSetting}"`);
+                if (process.platform === 'win32') {
+                    exec(`"%PROGRAMFILES%\\Git\\bin\\sh.exe" -c "\\"${editorSetting}\\" \\"${targetFile}\\""`, { cwd: fileDir }).unref();
+                } else {
+                    exec(`"${editorSetting}" "${targetFile}"`, { cwd: fileDir }).unref();
+                }
+                return true;
+            }
+        } catch (e) {
+            // Fall through to OS application launch
+        }
+        if (process.platform === 'darwin') {
+            exec(`open -a "${editorSetting}" "${targetFile}"`, { cwd: fileDir }).unref();
+        } else if (process.platform === 'win32') {
+            exec(`start "" "${editorSetting}" "${targetFile}"`, { cwd: fileDir }).unref();
+        } else {
+            exec(`"${editorSetting}" "${targetFile}"`, { cwd: fileDir }).unref();
+        }
+        return true;
+    }
+
+    async function tryOpenNonTextFile(targetFilePath) {
+        if (!util.isNonTextFile(targetFilePath)) {
+            return false;
+        }
+        const osResult = await util.openInOsDefaultApp(targetFilePath, gui.Shell);
+        if (osResult && osResult.opened) {
+            if (opener && typeof opener.pragmaLog === 'function') {
+                opener.pragmaLog(`Changed Files: opened non-text file "${targetFilePath}" in OS default app`);
+            }
+            return true;
+        }
+        if (opener && typeof opener.pragmaLog === 'function') {
+            opener.pragmaLog(`Changed Files: no OS default app for "${targetFilePath}", falling back to configured editor`);
+        }
+        return await launchConfiguredExternalEditor(targetFilePath);
+    }
+
+    function fetchHistoricalBlobBuffer(repoFolder, commitHash, relFilePath) {
+        if (repoFolder && repoFolder.startsWith('ssh:')) {
+            return sshExec(repoFolder, `git show ${JSON.stringify(`${commitHash}:${relFilePath}`)} | base64`)
+                .then((b64) => Buffer.from(String(b64 || '').replace(/\s+/g, ''), 'base64'));
+        }
+        return new Promise((resolve, reject) => {
+            execFile(
+                'git',
+                ['show', `${commitHash}:${relFilePath}`],
+                { cwd: repoFolder, encoding: 'buffer', maxBuffer: 50 * 1024 * 1024 },
+                (err, stdout) => {
+                    if (err) {
+                        reject(err);
+                    } else {
+                        resolve(stdout);
+                    }
+                }
+            );
+        });
+    }
+
 
 // ================= END CALLBACK =================  
 }
@@ -963,6 +1073,14 @@ async function createFileTable(status_data) {
                 let commit = 'HEAD'
                 //cell.appendChild( diffLinkHistory( document, commit, file) );
                 cell.appendChild( diffLink( document, file));
+
+                if (typeOfChanged == 'modified' && fileFolder && !fileFolder.startsWith('ssh:') && util.isNonTextFile(nodePath.join(fileFolder, file))) {
+                    var viewBinLink = document.createElement('span');
+                    viewBinLink.setAttribute('class', "linkLike");
+                    viewBinLink.setAttribute('onclick', "_callback('viewLocalFile', " + "'" + file + "') ");
+                    viewBinLink.textContent = " (view)";
+                    cell.appendChild(viewBinLink);
+                }
                 
                                     
                 if (typeOfChanged == 'added'){  // two files to compare only in modified (only one file in added)
