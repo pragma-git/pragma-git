@@ -19,6 +19,11 @@
 ---
 
 ### 📋 Current Status & Tasks
+* **CI Robustness Fixes**:
+  - Updated `automated-tests/non_gui/app_function_calls/test_06_ssh_file_browser_editor_awareness.js` to mock `util` (`isNonTextFile`, `openInOsDefaultApp`) and `gui` in `browserSandbox` after `sshFileBrowser.js` began using `util_module`.
+  - Added `generateValidatedEd25519KeyPair()` in `ssh_folder/ssh-connection-pool.js` (reused in `automated-tests/ssh_test_server.js`) to validate generated ED25519 keys with `ssh2Utils.parseKey()` and retry on intermittent `ssh2` `Malformed OpenSSH private key` output.
+  - Added `.github/workflows/rerun_unacquired.yml` to automatically rerun failed CI jobs when all failures are unacquired hosted runners (`steps | length == 0`, capped at `run_attempt < 3`).
+  - Updated `apis_github_and_others/github.com.js` (and `automated-tests/non_gui/apis/test_04_ci_status.js`) so GitHub CI status links select `failRun || pendingRun || successRun || firstRun` and strip `/job/<id>` to open the full workflow run overview across all OSes.
 * **OS Default App First (with Editor Fallback) for Non-Text Files**:
   - Added shared `isNonTextFile` and `openInOsDefaultApp` helpers in `util_module.js` (using `isbinaryfile`, treating 0-byte files as text).
   - Updated `sshFileBrowser.js` / `sshFileBrowser.html`: non-text files open in the OS default app first (with fallback to configured editor) while keeping `chokidar` auto-sync active in **Open Files** so saved edits sync back to the SSH server.

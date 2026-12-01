@@ -133,6 +133,11 @@ async function main() {
     const browserSandbox = {
         console,
         path,
+        gui: mockGui,
+        util: {
+            isNonTextFile: () => false,
+            openInOsDefaultApp: async () => ({ opened: false })
+        },
         fs: {
             existsSync: () => true,
             readFileSync: () => Buffer.from('hello\n', 'utf8')

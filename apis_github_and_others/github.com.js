@@ -289,7 +289,10 @@ class github extends General_git_rest_api {
                                 let pendingRun = runs.find(r => r.status !== 'completed');
                                 let successRun = runs.find(r => r.conclusion === 'success');
                                 let firstRun = runs[0];
-                                let runUrl = (failRun && (failRun.html_url || failRun.details_url)) || (firstRun && (firstRun.html_url || firstRun.details_url)) || null;
+                                let selectedRun = failRun || pendingRun || successRun || firstRun;
+                                let rawUrl = (selectedRun && (selectedRun.html_url || selectedRun.details_url)) || null;
+                                // Link to the full workflow run (all OSes) rather than a single job
+                                let runUrl = rawUrl ? rawUrl.replace(/(\/actions\/runs\/\d+)\/job\/\d+.*$/, '$1') : null;
 
                                 if (failRun) {
                                     hasFailure = true;

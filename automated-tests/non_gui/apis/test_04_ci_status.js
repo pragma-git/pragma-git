@@ -116,6 +116,22 @@ async function runTests() {
                 }
             };
         }
+        if (url.includes('/commits/sha-actions-pending/status')) {
+            return { ok: true, status: 200, json: { state: 'pending', total_count: 0, statuses: [] } };
+        }
+        if (url.includes('/commits/sha-actions-pending/check-runs')) {
+            return {
+                ok: true,
+                status: 200,
+                json: {
+                    total_count: 2,
+                    check_runs: [
+                        { status: 'completed', conclusion: 'skipped', html_url: 'https://github.com/org/repo/actions/runs/999/job/111' },
+                        { status: 'in_progress', conclusion: null, html_url: 'https://github.com/org/repo/actions/runs/888/job/222' }
+                    ]
+                }
+            };
+        }
         return { ok: true, status: 200, json: { total_count: 0, statuses: [], check_runs: [] } };
     };
 
@@ -123,12 +139,14 @@ async function runTests() {
     const ghFail = await gh.getValue('ci-status', 'sha-fail');
     const ghActSuccess = await gh.getValue('ci-status', 'sha-actions-success');
     const ghActFail = await gh.getValue('ci-status', 'sha-actions-fail');
+    const ghActPending = await gh.getValue('ci-status', 'sha-actions-pending');
 
     assert(
         ghSuccess.status === 'success' && ghSuccess.url === 'https://ci.example.com/build/1' &&
         ghFail.status === 'failure' && ghFail.url === 'https://ci.example.com/build/2' &&
         ghActSuccess.status === 'success' && ghActSuccess.url === 'https://github.com/actions/1' &&
-        ghActFail.status === 'failure' && ghActFail.url === 'https://github.com/actions/fail',
+        ghActFail.status === 'failure' && ghActFail.url === 'https://github.com/actions/fail' &&
+        ghActPending.status === 'pending' && ghActPending.url === 'https://github.com/org/repo/actions/runs/888',
         'GitHub ci-status correctly resolves status and check-runs API responses'
     );
 

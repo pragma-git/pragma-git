@@ -1015,7 +1015,7 @@ class SshConnectionPool {
         const hostname = os.hostname() || 'local';
         const comment = `${username}@${hostname} (pragma-git)`;
 
-        const kp = ssh2Utils.generateKeyPairSync('ed25519', { comment });
+        const kp = generateValidatedEd25519KeyPair(comment);
         fs.writeFileSync(resolvedPath, kp.private, { encoding: 'utf8', mode: 0o600 });
         fs.writeFileSync(`${resolvedPath}.pub`, kp.public.endsWith('\n') ? kp.public : `${kp.public}\n`, { encoding: 'utf8', mode: 0o644 });
 
@@ -1479,6 +1479,25 @@ class SshConnectionPool {
     }
 }
 
+/**
+ * Generates an OpenSSH ED25519 keypair and validates that ssh2 can parse both keys.
+ * Works around an intermittent ssh2 generateKeyPairSync edge case that can emit a malformed private key.
+ * @param {string} comment - Public key comment.
+ * @param {number} [maxAttempts=10] - Maximum generation attempts before throwing.
+ * @returns {{ private: string, public: string }} Validated keypair.
+ */
+function generateValidatedEd25519KeyPair(comment, maxAttempts = 10) {
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        const kp = ssh2Utils.generateKeyPairSync('ed25519', { comment });
+        const parsedPriv = ssh2Utils.parseKey(kp.private);
+        const parsedPub = ssh2Utils.parseKey(kp.public);
+        if (!(parsedPriv instanceof Error) && !(parsedPub instanceof Error)) {
+            return kp;
+        }
+    }
+    throw new Error('Failed to generate a valid ED25519 keypair');
+}
+
 function getSshConnectionPool() {
     if (typeof global !== 'undefined') {
         if (!global.__pragmaSshPool) {
@@ -1492,6 +1511,7 @@ function getSshConnectionPool() {
 module.exports = {
     SshConnectionPool,
     getSshConnectionPool,
+    generateValidatedEd25519KeyPair,
     parseSshUrlRaw,
     resolveConnectionParams,
     parseRemoteDiffFileList,

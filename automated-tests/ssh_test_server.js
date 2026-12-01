@@ -24,6 +24,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { Server, utils: sshUtils } = require('ssh2');
 const { getGitBashExecutable, windowsToGitBashPath } = require('../ssh_folder/ssh-folder-lib.js');
+const { generateValidatedEd25519KeyPair } = require('../ssh_folder/ssh-connection-pool.js');
 
 const SFTP_STATUS = sshUtils.sftp.STATUS_CODE;
 const SFTP_OPEN_MODE = sshUtils.sftp.OPEN_MODE;
@@ -515,7 +516,7 @@ function runDaemon(sshdDir) {
 
 async function startCommand() {
     const sshdDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pragma_test_sshd_'));
-    const keys = sshUtils.generateKeyPairSync('ed25519', { comment: 'pragma-test-sshd' });
+    const keys = generateValidatedEd25519KeyPair('pragma-test-sshd');
     fs.writeFileSync(path.join(sshdDir, 'host_key'), keys.private, { mode: 0o600 });
     fs.writeFileSync(path.join(sshdDir, 'authorized_keys'), '', { mode: 0o600 });
 
