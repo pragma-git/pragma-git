@@ -343,15 +343,7 @@ async function _callback( name, event){
 
             // If SSH server folder
             if ( folder.startsWith('ssh:') ){
-                // Windows check: verify WSL is available before proceeding with remote SSH repo
-                if (process.platform === 'win32' && typeof isWslAvailable === 'function') {
-                    let wslOk = await isWslAvailable();
-                    if (!wslOk) {
-                        setCloneStatus('');
-                        displayAlert('WSL Required', 'WSL (Windows Subsystem for Linux) is required on Windows to use remote repositories over SSH.\n\nPlease install WSL by running:\n  wsl --install\nin PowerShell, then restart Pragma-git.');
-                        return;
-                    }
-                }
+                let selectedKey = (typeof getSelectedSshKey === 'function') ? getSelectedSshKey('clone') : '';
 
                 // Setup password-less login
                 let setupKeyCheckbox = document.getElementById('setupRemoteKeyLogin_clone');
@@ -360,16 +352,13 @@ async function _callback( name, event){
                         let username = (document.querySelector('input[name="username_clone"]')?.value || '').trim();
                         let server = (document.querySelector('input[name="server_clone"]')?.value || '').trim();
                         if (username && server) {
-                            if (process.platform === 'win32' && typeof syncSshKeysToWsl === 'function') {
-                                await syncSshKeysToWsl();
-                            }
-                            let selectedKey = (typeof getSelectedSshKey === 'function') ? getSelectedSshKey('clone') : '';
-                            let command = `${opener.CWD_INIT}/ssh_folder/ssh-generate-key-login ${username} ${server}`;
-                            await opener.multiPlatformExecSync( folder, command, false, 'timeout', 60000, { sshKey: selectedKey });  // Timeout 60 s
+                            await _getPragmaSshPool().deployPublicKey({ username, server, keyPath: selectedKey });
                         }
                     }catch (err){
                         console.error('Error in password-less login');
-                        opener.displayLongAlert('Error when setting up password-less login', err, 'error'); 
+                        if (!err?.canceled) {
+                            opener.displayLongAlert('Error when setting up password-less login', err, 'error');
+                        }
                         console.error(err);
                         
                         // Close Credential windows 
@@ -387,7 +376,7 @@ async function _callback( name, event){
 
                 // Create folder on server if missing
                 try {
-                    await opener.mkdir(folder);
+                    await opener.mkdir(folder, selectedKey);
                 } catch (err) {
                     console.error('Error creating folder on server:', err);
                     opener.displayLongAlert('Clone Repository Error', `Could not create folder on server: ${err}`, 'error');
@@ -410,17 +399,21 @@ async function _callback( name, event){
             }
             
             // Update latest
-            await opener.cacheRemoteOriginStatus(id);  // Needs to be updated
+            let clonedIdx = state.repoNumber;
+            await opener.cacheRemoteOriginStatus(clonedIdx);  // Needs to be updated
             if (opener.cacheFolderStatus) {
-                await opener.cacheFolderStatus(id);
+                await opener.cacheFolderStatus(clonedIdx);
             } else if (opener.cacheLocalFolderExistStatus) {
-                await opener.cacheLocalFolderExistStatus(id);
+                await opener.cacheLocalFolderExistStatus(clonedIdx);
             }
 
-            // Replace table 
-            document.getElementById("settingsTableBody").innerHTML = ""; 
-            await createHtmlTable(document);
-            drawBranchTab(document);
+            // Replace table only if cacheLocalFolderExistStatus -> updateSettingsRepoTable did not already rebuild it
+            let settingsTbody = document.getElementById("settingsTableBody");
+            if (!settingsTbody || settingsTbody.rows.length !== state.repos.length) {
+                if (settingsTbody) settingsTbody.innerHTML = "";
+                await createHtmlTable(document);
+                await drawBranchTab(document);
+            }
                
             // Figure out URL of fork-parent (undefined if not a forked repo)
             let forkParentUrl;
@@ -464,39 +457,24 @@ async function _callback( name, event){
 			// Make folder for ssh-folder or local repo (if folder missing)
 			// 
             if ( folder.startsWith('ssh:') ){
-                // Windows check: verify WSL is available before proceeding with remote SSH repo
-                if (process.platform === 'win32' && typeof isWslAvailable === 'function') {
-                    let wslOk = await isWslAvailable();
-                    if (!wslOk) {
-                        displayAlert('WSL Required', 'WSL (Windows Subsystem for Linux) is required on Windows to use remote repositories over SSH.\n\nPlease install WSL by running:\n  wsl --install\nin PowerShell, then restart Pragma-git.');
-                        return;
-                    }
-                }
-
-                // mkdir 
                 let selectedKeyForAdd = (typeof getSelectedSshKey === 'function') ? getSelectedSshKey('add') : '';
-				await opener.mkdir(folder, selectedKeyForAdd);  // Create local folder if it does not exist
-                
+
                 try{
-                    // Setup password-less login
+                    // Setup password-less login before creating/probing folder on remote server
                     if ( document.getElementById('setupRemoteKeyLogin').checked ){
                         try{
                             let username = document.querySelector('input[name="username"]').value.trim();
                             let server = document.querySelector('input[name="server"]').value.trim();
-                            if (process.platform === 'win32' && typeof syncSshKeysToWsl === 'function') {
-                                await syncSshKeysToWsl();
-                            }
-                            let selectedKey = (typeof getSelectedSshKey === 'function') ? getSelectedSshKey('add') : '';
-                            let command = `${opener.CWD_INIT}/ssh_folder/ssh-generate-key-login ${username} ${server}`;
-                            await opener.multiPlatformExecSync( folder, command, false, 'timeout', 60000, { sshKey: selectedKey });  // Timeout 60 s
+                            await _getPragmaSshPool().deployPublicKey({ username, server, keyPath: selectedKeyForAdd });
                         }catch (err){
                             console.error('Error in password-less login');
-                            opener.displayLongAlert('Error when setting up password-less login', err, 'error'); 
+                            if (!err?.canceled) {
+                                opener.displayLongAlert('Error when setting up password-less login', err, 'error');
+                            }
                             console.error(err);
                             
                             // Close Credential windows 
                             opener.closeWindowsByTitle( 'Credentials');
-                            
                             
                             // Remove signal file
                             const SIGNALDIR = os.homedir() + pathsep + '.Pragma-git'+ pathsep + '.tmp';
@@ -505,8 +483,10 @@ async function _callback( name, event){
 
                             return
                         }
-                        
                     }
+
+                    // mkdir on remote server if missing
+                    await opener.mkdir(folder, selectedKeyForAdd);
                     
                                               
                     // Check if repo
@@ -635,18 +615,6 @@ async function _callback( name, event){
             console.log(event);
                 
             try{                    
-                let targetFolder = global.state.repos[ Number(id)]?.localFolder || '';
-                // On Windows, warn user if WSL is missing when selecting an SSH server repo
-                if (process.platform === 'win32' && targetFolder.startsWith('ssh:') && typeof isWslAvailable === 'function') {
-                    let wslOk = await isWslAvailable();
-                    if (!wslOk) {
-                        displayAlert('WSL Required', 'WSL (Windows Subsystem for Linux) is required on Windows to use remote repositories over SSH.\n\nPlease install WSL by running "wsl --install" in PowerShell, then restart Pragma-git.');
-                        id = origRepoNumber;
-                        document.getElementById(state.repoNumber).click();
-                        return;
-                    }
-                }
-
                 // Check that repo (both normal and ssh-folder)
                 let repoKey = (global.state.repos[ Number(id)] && global.state.repos[ Number(id)].sshKey) ? global.state.repos[ Number(id)].sshKey : '';
                 isRepo = await fs_existsSync( `${global.state.repos[ Number(id)].localFolder}/.git/HEAD`, repoKey ); 
@@ -1692,7 +1660,7 @@ async function gitClone( folderName, repoURL){
         // 1) mkdir parent folder if missing
         let options = [];
         opener.pragmaLog(`Create folder : ${cleanFolderName}`);
-        await opener.mkdir(cleanFolderName);  // Create base folder if it does not exist
+        await opener.mkdir(cleanFolderName, selectedKey);  // Create base folder if it does not exist
         
         // 2) Clone
         // For SSH repositories, simpleGit runs via ssh-git-client which is already placed in cleanFolderName (-C SERVER_BASE_PATH).
@@ -1733,10 +1701,13 @@ async function gitClone( folderName, repoURL){
         var index = state.repos.length;
         state.repos[index] = {}; 
         state.repos[index].localFolder = topFolder;
+        state.repos[index].remoteURL = document.getElementById('urlToClone').value;
+        if (isSsh && selectedKey) {
+            state.repos[index].sshKey = selectedKey;
+        }
         
-        // Fill in state array
+        // Fill in state array (cacheRemoteOriginStatus runs once in cloneButtonPressed after repo state is finalized)
         state.repos[index] = opener.fixRepoSettingWithDefault( state.repos[index]);  // Sets missing values to default values
-        await opener.cacheRemoteOriginStatus();  // Updates for all repos, but that is fine since this one will be updated as well
         
         // Clean duplicates from state based on name "localFolder"
         state.repos = util.cleanDuplicates( state.repos, 'localFolder' );  // TODO : if cleaned, then I want to set state.repoNumber to the same repo-index that exists
@@ -1774,7 +1745,8 @@ async function gitClone( folderName, repoURL){
         }
 
         // Change to Software tab (In repo tab, where we already are)
-        Array.from(document.querySelectorAll('button')).find(el => el.textContent === 'Software (this repo)').click();
+        const swBtn = Array.from(document.querySelectorAll('button')).find(el => el.textContent === 'Software (this repo)');
+        if (swBtn) swBtn.click();
         return true;
     }catch(err){
         console.log(err);
@@ -2245,8 +2217,12 @@ async function drawSoftwareTab(document){
     try{
         //configList = await gitConfigList( state.repos[state.repoNumber].localFolder ); 
         //console.log(configList);
-        document.getElementById('authorName').value  = await gitReadConfigKey( state.repoNumber, 'user.name', 'global');
-        document.getElementById('authorEmail').value = await gitReadConfigKey( state.repoNumber, 'user.email','global');
+        const [globalName, globalEmail] = await Promise.all([
+            gitReadConfigKey( state.repoNumber, 'user.name', 'global'),
+            gitReadConfigKey( state.repoNumber, 'user.email', 'global')
+        ]);
+        document.getElementById('authorName').value  = globalName;
+        document.getElementById('authorEmail').value = globalEmail;
         
         // Show for local repo
         await displayLocalAuthorInfo();
@@ -2296,7 +2272,9 @@ async function createHtmlTable(document){
 
 		console.log( opener.cachedRemoteOrigins.isActiveRemote);
         for (let i in state.repos) {
-            state.repos[i].remoteURL = opener.cachedRemoteOrigins.remoteURL[i];
+            if (opener.cachedRemoteOrigins && opener.cachedRemoteOrigins.remoteURL && opener.cachedRemoteOrigins.remoteURL[i]) {
+                state.repos[i].remoteURL = opener.cachedRemoteOrigins.remoteURL[i];
+            }
         }
         
         await generateRepoTable( document, table, state.repos); // generate the table first
@@ -2371,7 +2349,7 @@ async function generateRepoTable(document, table, data) {
             
             // 1. Skapa ett span-element för folder-path (before the last folder name)
             var prefixSpan = document.createElement('span');
-            
+            prefixSpan.className = 'folderPrefix';
             
             var directoryPath = path.dirname(element.localFolder) + path.sep; 
             prefixSpan.textContent = directoryPath;
@@ -2433,11 +2411,11 @@ async function generateRepoTable(document, table, data) {
                             : { summary: reason, suggestion: '' };
                         tooltip = `${diag.summary}${diag.suggestion ? ' — ' + diag.suggestion : ''}`;
                         if (reason === 'no network') {
-                            displayReason = 'SSH: host offline / timeout';
-                        } else if (reason === 'key rejected') {
-                            displayReason = 'SSH: key rejected';
-                        } else if (reason === 'wsl missing') {
-                            displayReason = 'SSH: WSL required';
+                            displayReason = 'SSH: host offline';
+                        } else if (reason === 'key rejected' || reason === 'key not accepted') {
+                            displayReason = 'SSH: key not accepted';
+                        } else if (reason === 'too many tries' || reason === 'login blocked') {
+                            displayReason = 'SSH: too many tries';
                         } else if (reason === 'not a folder') {
                             displayReason = 'SSH: folder missing';
                         } else if (reason === 'not a repo') {
@@ -2445,8 +2423,21 @@ async function generateRepoTable(document, table, data) {
                         }
                     }
 
-                    label.style.color = (reason === 'key rejected' ? '#e67e22' : 'red');
-                    label.innerHTML = element.localFolder + ' &nbsp;<b><i>(' + displayReason + ')</i></b>';
+                    let errColor = (reason === 'key rejected' || reason === 'key not accepted' || reason === 'too many tries' || reason === 'login blocked') ? '#e67e22' : 'red';
+                    label.style.color = '';
+                    
+                    // Keep the label structure (sshSpan, prefixSpan, folderName) intact so hover reveals full path
+                    let errSpan = document.createElement('span');
+                    errSpan.className = 'repoErrorText';
+                    errSpan.style.color = errColor;
+                    errSpan.style.fontSize = '11px';
+                    errSpan.style.userSelect = 'text';
+                    errSpan.style.webkitUserSelect = 'text';
+                    errSpan.innerHTML = `<b><i>(${displayReason})</i></b>`;
+
+                    label.appendChild(document.createElement('br'));
+                    label.appendChild(errSpan);
+
                     if (tooltip) {
                         label.title = tooltip;
                     }
@@ -2860,7 +2851,7 @@ function updateRepoGroup(index, newGroup) {
     updateAllGroupDropdowns();
 }
 
-async function recheckRepoStatus(repoIndex) {
+async function recheckRepoStatus(repoIndex, skipTableRedraw = false) {
     if (repoIndex < 0 || !state.repos || !state.repos[repoIndex]) return;
     let repo = state.repos[repoIndex];
     let folder = repo.localFolder;
@@ -2890,6 +2881,19 @@ async function recheckRepoStatus(repoIndex) {
                     opener.cachedLocalStatus.platform[repoIndex] = await opener.typeOfRepoServer(folder);
                 }
             } catch (e) {}
+
+            // Clear any stale offline reason in main window's cachedRemoteOrigins for this repo
+            if (opener.cachedRemoteOrigins) {
+                if (opener.cachedRemoteOrigins.reason && opener.cachedRemoteOrigins.reason[repoIndex] === 'SSH project folder offline') {
+                    opener.cachedRemoteOrigins.reason[repoIndex] = '';
+                }
+                if (opener.cachedRemoteOrigins.isActiveRemote && opener.cachedRemoteOrigins.isActiveRemote[repoIndex] === false) {
+                    opener.cachedRemoteOrigins.isActiveRemote[repoIndex] = true;
+                }
+            }
+            if (typeof opener.cacheRemoteOriginStatus === 'function') {
+                opener.cacheRemoteOriginStatus(repoIndex);
+            }
         } else {
             opener.cachedLocalStatus.isRepo[repoIndex] = false;
             let reason = (typeof fs_existsSync.lastReason !== 'undefined' && fs_existsSync.lastReason) ? fs_existsSync.lastReason : 'not a folder';
@@ -2911,11 +2915,13 @@ async function recheckRepoStatus(repoIndex) {
         }
     }
 
-    // Refresh repo table to update the status text and radio buttons
-    let tbody = document.getElementById("settingsTableBody");
-    if (tbody) {
-        tbody.innerHTML = "";
-        await createHtmlTable(document);
+    if (!skipTableRedraw) {
+        // Refresh repo table to update the status text and radio buttons
+        let tbody = document.getElementById("settingsTableBody");
+        if (tbody) {
+            tbody.innerHTML = "";
+            await createHtmlTable(document);
+        }
     }
 }
 
@@ -3025,17 +3031,19 @@ async function updateStarredButton(){ // Github starring of pragma-git
     const repo = 'pragma-git';
 
     try{
-        // TOKEN for current repo
-        let creds = await opener.getCredential( state.repos[ state.repoNumber ].remoteUrl);
-        let token = creds.password;
+        let currentRemoteUrl = (state.repos && state.repos[ state.repoNumber ] && state.repos[ state.repoNumber ].remoteURL) ? state.repos[ state.repoNumber ].remoteURL : '';
 
-        // Hide button area for all except github.com
-        if ( state.repos[ state.repoNumber ].remoteURL.includes('github.com') ){
+        // Hide button area for all except github.com (check before querying git credentials)
+        if ( currentRemoteUrl.includes('github.com') ){
             document.getElementById("givePragmaGitStarDiv").style.display="block";
         }else{
             document.getElementById("givePragmaGitStarDiv").style.display="none";
-            return // No need to update buttom image
+            return // No need to update button image or query credentials
         }
+
+        // TOKEN for current repo
+        let creds = await opener.getCredential( currentRemoteUrl);
+        let token = creds.password;
         
         // Show correct star-icon, and text
         let isStarred = await githubStar.isRepositoryStarred(owner, repo, token);
@@ -3100,10 +3108,12 @@ async function displayLocalAuthorInfo(){ // Display based on git-config author i
     console.log(' ');
     console.log('displayLocalAuthorInfo :');
 
-    let localAuthorName = await gitReadConfigKey( state.repoNumber, 'user.name', 'local');
-    let localAuthorEmail = await gitReadConfigKey( state.repoNumber, 'user.email', 'local');    
-    let globalAuthorName = await gitReadConfigKey( state.repoNumber, 'user.name', 'global');
-    let globalAuthorEmail = await gitReadConfigKey( state.repoNumber, 'user.email', 'global');  
+    const [localAuthorName, localAuthorEmail, globalAuthorName, globalAuthorEmail] = await Promise.all([
+        gitReadConfigKey( state.repoNumber, 'user.name', 'local'),
+        gitReadConfigKey( state.repoNumber, 'user.email', 'local'),
+        gitReadConfigKey( state.repoNumber, 'user.name', 'global'),
+        gitReadConfigKey( state.repoNumber, 'user.email', 'global')
+    ]);  
     
     console.log(`  localAuthorName = ${localAuthorName} `);   
     console.log(`  localAuthorEmail = ${localAuthorEmail} `);   

@@ -318,11 +318,13 @@ async function runUiScenario(scenarioNameOrFile, customArgs) {
                     console.log(`      Source: ${source}`);
                     console.log(`      Target: ${target}`);
 
-                    // On Windows, if paths were converted to WSL /mnt/... paths, convert back for Node.js fs/git execution
+                    // On Windows, if paths were converted to Git Bash /c/... paths, convert back for Node.js fs/git execution
                     if (process.platform === 'win32') {
-                        const fromWsl = (p) => p.replace(/^\/mnt\/([a-zA-Z])\//, (m, d) => `${d.toUpperCase()}:/`);
-                        source = fromWsl(source);
-                        target = fromWsl(target);
+                        const fromGitBash = (p) => p
+                            .replace(/^\/mnt\/([a-zA-Z])\//, (m, d) => `${d.toUpperCase()}:/`)
+                            .replace(/^\/([a-zA-Z])\//, (m, d) => `${d.toUpperCase()}:/`);
+                        source = fromGitBash(source);
+                        target = fromGitBash(target);
                     }
 
                     if (!fs.existsSync(source)) {
@@ -337,9 +339,23 @@ async function runUiScenario(scenarioNameOrFile, customArgs) {
                     const targetGitCmd = fs.existsSync(path.join(target, '.git'))
                         ? `git -C "${target}" log -1 --format=%T HEAD`
                         : `git --git-dir="${target}" log -1 --format=%T HEAD`;
-                    const sourceTree = execSync(sourceGitCmd).toString().trim();
-                    const targetTree = execSync(targetGitCmd).toString().trim();
-                    if (sourceTree !== targetTree) {
+                    
+                    // Poll git tree match up to 3s to accommodate slow CI VM filesystem flushing
+                    let sourceTree = '';
+                    let targetTree = '';
+                    let match = false;
+                    for (let attempt = 0; attempt < 30; attempt++) {
+                        try {
+                            sourceTree = execSync(sourceGitCmd).toString().trim();
+                            targetTree = execSync(targetGitCmd).toString().trim();
+                            if (sourceTree && targetTree && sourceTree === targetTree) {
+                                match = true;
+                                break;
+                            }
+                        } catch (e) {}
+                        await new Promise(r => setTimeout(r, 100));
+                    }
+                    if (!match) {
                         throw new Error(`Git tree mismatch! Source tree (${sourceTree}) != Target tree (${targetTree})`);
                     }
                     console.log(`    \x1b[32m✓ Git tree match passed:\x1b[0m ${sourceTree}`);
@@ -365,6 +381,17 @@ async function runUiScenario(scenarioNameOrFile, customArgs) {
         console.error('       TEST SCENARIO FAILED!');
         console.error('======================================================================\x1b[0m');
         console.error(err);
+        try {
+            if (fixtures && fixtures.testSettingsDir) {
+                const logPath = path.join(fixtures.testSettingsDir, '.tmp', 'pragma-git-log.txt');
+                if (fs.existsSync(logPath)) {
+                    const logLines = fs.readFileSync(logPath, 'utf8').trim().split(/\r?\n/).slice(-40);
+                    console.error('\n--- Last lines of pragma-git-log.txt ---');
+                    console.error(logLines.join('\n'));
+                    console.error('----------------------------------------');
+                }
+            }
+        } catch (e) {}
         cleanup();
         process.exit(1);
     }

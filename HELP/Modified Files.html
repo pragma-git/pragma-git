@@ -45,7 +45,8 @@
                   
                 <p>Apart from selecting files to skip, there are a number of actions to perform on the file:</p>
                 <p><a>(diff)</a> opens the diff viewer, and shows the change between the file you work on, compared to the last Store operation</p>
-                <p><a>(edit)</a> opens an editor, with the contents of a new file </p>
+                <p><a>(edit)</a> opens an editor, with the contents of a new file (non-text/binary files open in your OS default viewer first, falling back to the configured editor)</p>
+                <p><a>(view)</a> / <a>(view*)</a> opens a non-text/binary file or historical added file in your OS default viewer first, falling back to the configured editor. On modified binary files, <a>(view*)</a> opens the current (or selected commit's) version rather than a diff, and <b>Shift+click</b> opens the previous version so you can compare them side by side.</p>
                <p><a>(restore)</a> restores the file to the state last Stored <br>(a warning dialog will pop up, since this will loose the changes you have made to the file)</p>
                 <p><a>(delete)</a> deletes the file <br>(a warning dialog will pop up, since this will loose the changes you have made to the file)</p>
                 <p><a>(ignore)</a> ignores tracking a new file by listing it in the repository's .gitignore-file.  <br>(A warning dialog will pop up, telling how to revert this).<br>
@@ -93,8 +94,7 @@
   
             <h4>File operations</h4> 
             
-            When comparing historical commits, the file comparison operation <a>(diff)</a> or <a>(view)</a> is available; 
-            as well as the <a>(checkout)</a>.  See above for explanations
+            When comparing historical commits, the file comparison operations <a>(diff)</a>, <a>(view)</a>, or <a>(view*)</a> (for modified binary files; <b>Shift+click</b> opens the previous version) are available, as well as <a>(checkout)</a>. See above for explanations.
 
     
     

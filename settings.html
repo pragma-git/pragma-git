@@ -159,13 +159,13 @@
                 vertical-align: middle;
             }
                         
-            /* 1. Hide the path span inside the localFolder cell by default */
-            td.localFolder label span { 
+            /* 1. Hide only the prefix path span inside the localFolder cell by default */
+            td.localFolder label span.folderPrefix { 
               display: none !important; 
             }
             
-            /* 2. Reveal the span instantly when hovering over the table cell */
-            td.localFolder:hover label span { 
+            /* 2. Reveal the prefix path span instantly when hovering over the table cell */
+            td.localFolder:hover label span.folderPrefix { 
               display: inline !important; 
             }
             
@@ -1631,7 +1631,8 @@
                         <button type="button" id="sshConfigDeployBtn" class="smallButton" style="display: none; padding: 2px 10px; vertical-align: middle;" onclick="sshConfigDeployKey()">Deploy public key</button>
                         <button type="button" id="sshConfigGenPromptBtn" class="smallButton" style="display: none; padding: 2px 10px; vertical-align: middle;" onclick="sshConfigToggleGeneratePanel(true)">Generate new key</button>
                     </div>
-                    <div id="sshConfigStatusText" style="font-size: 11px; margin-top: 8px; line-height: 1.4; white-space: normal !important; word-wrap: break-word; overflow-wrap: break-word;"></div>
+                    <div id="sshConfigAttemptsText" style="font-size: 11px; margin-top: 6px; display: none;"></div>
+                    <div id="sshConfigStatusText" style="font-size: 11px; margin-top: 6px; line-height: 1.4; white-space: normal !important; word-wrap: break-word; overflow-wrap: break-word;"></div>
                 </td>
             </tr>
         </table>

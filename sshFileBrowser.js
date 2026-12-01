@@ -10,6 +10,7 @@ var fs = require('fs');
 var path = require('path');
 var chokidar = require('chokidar');
 const { exec } = require('child_process');
+const util = require('./util_module');
 
 var state = global.state;
 var localState = global.localState;
@@ -22,7 +23,7 @@ var repoName = '';
 var currentSubPath = '';
 var currentEntries = [];
 
-// Map of relativePath -> { relativePath, localTempPath, watcher, status, statusClass, lastSyncedBuffer, syncing, pendingSync }
+// Map of relativePath -> { relativePath, localTempPath, watcher, isBuiltInEditor, status, statusClass, lastSyncedBuffer, syncing, pendingSync }
 var openFilesMap = new Map();
 var pendingAfterCloseCallback = null;
 var forceClosing = false;
@@ -34,10 +35,53 @@ function formatTime(date) {
     return `${hh}:${mm}:${ss}`;
 }
 
+function isBuiltInPragmaEditor() {
+    let ed = (global.state && global.state.tools && global.state.tools.editor) ? global.state.tools.editor.trim().toLowerCase() : '';
+    return (ed === '' || ed === 'pragma-merge' || ed === 'pragma-git');
+}
+
 function getConfiguredEditorLabel() {
     let ed = (global.state && global.state.tools && global.state.tools.editor) ? global.state.tools.editor.trim() : '';
     if (!ed) return 'pragma-merge';
     return ed;
+}
+
+function deriveRelativePathFromTempPath(localTempPath) {
+    if (!localTempPath || typeof localTempPath !== 'string' || typeof SSH_TEMP_FILE_LOCATION !== 'string') {
+        return '';
+    }
+    let normFile = localTempPath.replaceAll('\\', '/');
+    let normBase = SSH_TEMP_FILE_LOCATION.replaceAll('\\', '/').replace(/\/+$/, '') + '/';
+    if (normFile.startsWith(normBase)) {
+        return normFile.slice(normBase.length);
+    }
+    if (process.platform === 'win32' && normFile.toLowerCase().startsWith(normBase.toLowerCase())) {
+        return normFile.slice(normBase.length);
+    }
+    return '';
+}
+
+function syncExistingBuiltInEditorWindows() {
+    let getOpenFn = (MAIN && typeof MAIN.getOpenPragmaMergeFilesForRepo === 'function')
+        ? MAIN.getOpenPragmaMergeFilesForRepo.bind(MAIN)
+        : (typeof global.getOpenPragmaMergeFilesForRepo === 'function' ? global.getOpenPragmaMergeFilesForRepo : null);
+    let registerCloseFn = (MAIN && typeof MAIN.registerPragmaMergeCloseCallback === 'function')
+        ? MAIN.registerPragmaMergeCloseCallback.bind(MAIN)
+        : (typeof global.registerPragmaMergeCloseCallback === 'function' ? global.registerPragmaMergeCloseCallback : null);
+
+    if (!getOpenFn || !repoSshUrl) return;
+    let openEntries = getOpenFn(repoSshUrl) || [];
+    for (let entry of openEntries) {
+        if (!entry || !entry.filePath || (entry.mode && !String(entry.mode).startsWith('--rw'))) continue;
+        let relPath = deriveRelativePathFromTempPath(entry.filePath);
+        if (!relPath) continue;
+        startWatchingFile(relPath, entry.filePath, { isBuiltInEditor: true });
+        if (registerCloseFn) {
+            registerCloseFn(entry.filePath, () => {
+                stopWatchingFile(relPath);
+            });
+        }
+    }
 }
 
 function updateEditorHeaderInfo() {
@@ -101,10 +145,6 @@ async function initSshFileBrowser() {
         });
     }
 
-    window.addEventListener('resize', () => {
-        renderBreadcrumbs();
-    });
-
     // Keyboard shortcuts (Cmd+R on macOS, Ctrl+R on Windows/Linux) to refresh directory
     window.addEventListener('keydown', (e) => {
         if ((e.metaKey || e.ctrlKey) && (e.key === 'r' || e.key === 'R' || e.keyCode === 82)) {
@@ -113,101 +153,19 @@ async function initSshFileBrowser() {
         }
     });
 
+    syncExistingBuiltInEditorWindows();
     renderOpenFilesList();
     await loadDirectory('');
-}
-
-function buildBreadcrumbNode(item) {
-    let span = document.createElement('span');
-    if (item.isEllipsis) {
-        span.className = 'breadcrumb-ellipsis';
-        span.textContent = '...';
-        if (item.title) span.title = item.title;
-        return span;
-    }
-    span.className = 'breadcrumb-segment' + (item.isLast ? ' active' : '');
-    span.textContent = item.label;
-    if (!item.isLast) {
-        span.onclick = () => loadDirectory(item.targetPath);
-    }
-    return span;
-}
-
-function populateBreadcrumbElements(container, items) {
-    container.innerHTML = '';
-    for (let i = 0; i < items.length; i++) {
-        if (i > 0) {
-            let sep = document.createElement('span');
-            sep.className = 'breadcrumb-sep';
-            sep.textContent = '/';
-            container.appendChild(sep);
-        }
-        container.appendChild(buildBreadcrumbNode(items[i]));
-    }
-}
-
-function renderBreadcrumbs() {
-    let trail = document.getElementById('breadcrumbTrail');
-    let upBtn = document.getElementById('upFolderBtn');
-    if (!trail) return;
-
-    let parts = currentSubPath ? currentSubPath.split('/').filter(Boolean) : [];
-    if (upBtn) {
-        upBtn.disabled = (parts.length === 0);
-    }
-
-    let fullFullPathTitle = currentSubPath ? `${repoName}/${currentSubPath}` : repoName;
-    trail.title = fullFullPathTitle;
-
-    // Build full list of segment objects: [HOME, seg1, seg2, ..., lastSeg]
-    let segments = [
-        {
-            label: `🏠 ${repoName}`,
-            targetPath: '',
-            isLast: parts.length === 0
-        }
-    ];
-
-    let accumulated = '';
-    for (let i = 0; i < parts.length; i++) {
-        accumulated = accumulated ? `${accumulated}/${parts[i]}` : parts[i];
-        segments.push({
-            label: parts[i],
-            targetPath: accumulated,
-            isLast: i === parts.length - 1
-        });
-    }
-
-    // 1. Try full path: HOME / seg1 / seg2 / ... / lastSeg
-    populateBreadcrumbElements(trail, segments);
-    if (parts.length === 0 || trail.clientWidth === 0 || trail.scrollWidth <= trail.clientWidth) {
-        return;
-    }
-
-    // 2. Progressive truncation keeping HOME + ... + as many trailing segments as fit (ensuring last is visible)
-    let ellipsisItem = { isEllipsis: true, title: fullFullPathTitle };
-    for (let startIdx = 2; startIdx <= segments.length - 1; startIdx++) {
-        let candidate = [segments[0], ellipsisItem, ...segments.slice(startIdx)];
-        populateBreadcrumbElements(trail, candidate);
-        if (trail.scrollWidth <= trail.clientWidth) {
-            return;
-        }
-    }
-
-    // 3. Fallback when even HOME / ... / lastSeg is too wide: write "... / lastSeg"
-    let minimalCandidate = [ellipsisItem, segments[segments.length - 1]];
-    populateBreadcrumbElements(trail, minimalCandidate);
 }
 
 async function loadDirectory(subPath) {
     let cleanSub = (subPath || '').replace(/^\/+|\/+$/g, '');
     currentSubPath = cleanSub;
-    renderBreadcrumbs();
     updateEditorHeaderInfo();
 
     let tbody = document.getElementById('fileTableBody');
     if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="2" class="empty-msg">Loading remote directory...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="1" class="empty-msg">Loading remote directory...</td></tr>';
     }
 
     try {
@@ -217,7 +175,7 @@ async function loadDirectory(subPath) {
     } catch (err) {
         console.error('Failed listing remote directory:', err);
         if (tbody) {
-            tbody.innerHTML = `<tr><td colspan="2" class="empty-msg" style="color: var(--red-text);">Failed to load directory: ${escapeHtml(err.message || String(err))}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="1" class="empty-msg" style="color: var(--red-text);">Failed to load directory: ${escapeHtml(err.message || String(err))}</td></tr>`;
         }
     }
 }
@@ -227,32 +185,29 @@ function renderDirectoryTable() {
     if (!tbody) return;
     tbody.innerHTML = '';
 
-    // Parent directory '..' row when inside a subfolder
-    if (currentSubPath !== '') {
-        let upRow = tbody.insertRow();
-        upRow.className = 'entry-row';
+    // Parent directory '..' row
+    let upRow = tbody.insertRow();
+    upRow.className = 'entry-row';
+    let isRoot = (currentSubPath === '');
+    if (isRoot) {
+        upRow.title = 'Already at root folder';
+        upRow.style.opacity = '0.5';
+        upRow.style.cursor = 'default';
+    } else {
         upRow.title = 'Double-click to go to parent folder';
         upRow.ondblclick = () => navigateUp();
-
-        let nameCell = upRow.insertCell();
-        nameCell.innerHTML = `<span class="entry-icon"><img class="folder-img-icon" src="images/folder.png" alt="folder" /></span><span class="folder-name">..</span>`;
-
-        let actionCell = upRow.insertCell();
-        actionCell.className = 'action-col';
-        let upLink = document.createElement('a');
-        upLink.className = 'linkLike';
-        upLink.textContent = '(up)';
-        upLink.onclick = (e) => {
-            e.stopPropagation();
-            navigateUp();
-        };
-        actionCell.appendChild(upLink);
     }
+
+    let nameCell = upRow.insertCell();
+    let upIconSvg = `<svg class="up-svg-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">`
+        + `<path d="M8 2L2.5 8H6V14H10V8H13.5L8 2Z" fill="white" stroke="white" stroke-width="1.2" stroke-linejoin="round"/>`
+        + `</svg>`;
+    nameCell.innerHTML = `<span class="entry-icon">${upIconSvg}</span><span class="folder-name">..</span>`;
 
     if (currentEntries.length === 0) {
         let emptyRow = tbody.insertRow();
         let cell = emptyRow.insertCell();
-        cell.colSpan = 2;
+        cell.colSpan = 1;
         cell.className = 'empty-msg';
         cell.textContent = '(This folder is empty)';
         return;
@@ -263,25 +218,14 @@ function renderDirectoryTable() {
         row.className = 'entry-row';
 
         let nameCell = row.insertCell();
-        let actionCell = row.insertCell();
-        actionCell.className = 'action-col';
 
         if (entry.isDirectory) {
             row.title = `Double-click to open folder "${entry.name}"`;
             row.ondblclick = () => loadDirectory(entry.relativePath);
 
             nameCell.innerHTML = `<span class="entry-icon"><img class="folder-img-icon" src="images/folder.png" alt="folder" /></span><span class="folder-name">${escapeHtml(entry.name)}/</span>`;
-
-            let openLink = document.createElement('a');
-            openLink.className = 'linkLike';
-            openLink.textContent = '(open)';
-            openLink.onclick = (e) => {
-                e.stopPropagation();
-                loadDirectory(entry.relativePath);
-            };
-            actionCell.appendChild(openLink);
         } else {
-            row.title = `Double-click to edit "${entry.name}"`;
+            row.title = `Double-click to open "${entry.name}"`;
             row.ondblclick = () => openRemoteFile(entry.relativePath);
 
             let isWatched = openFilesMap.has(entry.relativePath);
@@ -291,15 +235,6 @@ function renderDirectoryTable() {
                 + `<path d="M8 1.5V5H11.5" fill="none" stroke="#222" stroke-width="1" stroke-linejoin="round"/>`
                 + `</svg>`;
             nameCell.innerHTML = `<span class="entry-icon">${fileIconSvg}</span><span>${escapeHtml(entry.name)}</span>${badgeHtml}`;
-
-            let editLink = document.createElement('a');
-            editLink.className = 'linkLike';
-            editLink.textContent = '(edit)';
-            editLink.onclick = (e) => {
-                e.stopPropagation();
-                openRemoteFile(entry.relativePath);
-            };
-            actionCell.appendChild(editLink);
         }
     }
 }
@@ -326,17 +261,23 @@ async function openRemoteFile(relativePath) {
 
     try {
         let localTempPath = await sshGet(repoSshUrl, relativePath);
-        startWatchingFile(relativePath, localTempPath);
+        let nonText = util.isNonTextFile(localTempPath);
+        startWatchingFile(relativePath, localTempPath, {
+            isBuiltInEditor: !nonText && isBuiltInPragmaEditor(),
+            isDefaultApp: nonText
+        });
         renderDirectoryTable();
         renderOpenFilesList();
-        await launchEditorForFile(localTempPath, relativePath);
+        await launchEditorForFile(localTempPath, relativePath, { nonText });
     } catch (err) {
         console.error('Failed to open remote file:', err);
         showBrowserAlert('Failed to open remote file', `Could not download "${relativePath}" from server:\n${err.message || err}`);
     }
 }
 
-function startWatchingFile(relativePath, localTempPath) {
+function startWatchingFile(relativePath, localTempPath, options = {}) {
+    let builtIn = Boolean(options && options.isBuiltInEditor);
+
     // Clean up any existing watcher for this path
     if (openFilesMap.has(relativePath)) {
         let prev = openFilesMap.get(relativePath);
@@ -352,25 +293,33 @@ function startWatchingFile(relativePath, localTempPath) {
         }
     } catch (e) {}
 
-    let watcher = chokidar.watch(localTempPath, {
-        persistent: true,
-        ignoreInitial: true,
-        usePolling: true,
-        interval: 250,
-        awaitWriteFinish: {
-            stabilityThreshold: 200,
-            pollInterval: 100
-        }
-    });
+    // Built-in Pragma-merge editor uploads directly to SSH on Save and notifies on window close,
+    // so it does not require a background chokidar watcher or close-sync warning.
+    let watcher = null;
+    if (!builtIn) {
+        watcher = chokidar.watch(localTempPath, {
+            persistent: true,
+            ignoreInitial: true,
+            usePolling: true,
+            interval: 250,
+            awaitWriteFinish: {
+                stabilityThreshold: 200,
+                pollInterval: 100
+            }
+        });
 
-    watcher.on('change', () => onWatchedFileModified(relativePath));
-    watcher.on('add', () => onWatchedFileModified(relativePath));
+        watcher.on('change', () => onWatchedFileModified(relativePath));
+        watcher.on('add', () => onWatchedFileModified(relativePath));
+    }
 
     openFilesMap.set(relativePath, {
         relativePath: relativePath,
         localTempPath: localTempPath,
         watcher: watcher,
-        status: `Opened ${formatTime(new Date())}`,
+        isBuiltInEditor: builtIn,
+        status: builtIn
+            ? `Open in Pragma-merge (${formatTime(new Date())})`
+            : (options && options.isDefaultApp ? `Opened in default app (${formatTime(new Date())})` : `Opened ${formatTime(new Date())}`),
         statusClass: '',
         lastSyncedBuffer: initialBuffer,
         syncing: false,
@@ -456,11 +405,39 @@ async function focusOrReopenFile(relativePath) {
         }
     }
 
-    await launchEditorForFile(item.localTempPath, relativePath);
+    let nonText = util.isNonTextFile(item.localTempPath);
+    await launchEditorForFile(item.localTempPath, relativePath, { nonText });
 }
 
-async function launchEditorForFile(localTempPath, relativePath) {
+async function launchEditorForFile(localTempPath, relativePath, options = {}) {
     updateEditorHeaderInfo();
+
+    // 0. Non-text files: try OS default application first, falling back to configured editor
+    if (options && options.nonText) {
+        const osResult = await util.openInOsDefaultApp(localTempPath, gui.Shell);
+        if (osResult && osResult.opened) {
+            if (MAIN && typeof MAIN.pragmaLog === 'function') {
+                MAIN.pragmaLog(`SSH File Browser: opened non-text file "${relativePath}" in OS default app`);
+            }
+            return;
+        }
+        if (MAIN && typeof MAIN.pragmaLog === 'function') {
+            MAIN.pragmaLog(`SSH File Browser: no OS default app for "${relativePath}", falling back to configured editor`);
+        }
+        if (isBuiltInPragmaEditor()) {
+            let item = openFilesMap.get(relativePath);
+            if (item) {
+                if (item.watcher) {
+                    try { item.watcher.close(); } catch (e) {}
+                    item.watcher = null;
+                }
+                item.isBuiltInEditor = true;
+                item.status = `Open in Pragma-merge (${formatTime(new Date())})`;
+                renderOpenFilesList();
+            }
+        }
+    }
+
     let editorSetting = (global.state && global.state.tools && global.state.tools.editor)
         ? global.state.tools.editor.trim()
         : '';
@@ -468,9 +445,18 @@ async function launchEditorForFile(localTempPath, relativePath) {
     let lowerEditor = editorSetting.toLowerCase();
 
     // 1. Built-in Pragma-merge editor (when empty, "pragma-merge", or "pragma-git")
-    if (lowerEditor === '' || lowerEditor === 'pragma-merge' || lowerEditor === 'pragma-git') {
-        if (MAIN && typeof MAIN.openPragmaMergeDirect === 'function') {
-            MAIN.openPragmaMergeDirect(localTempPath, '--rw', { root: repoSshUrl });
+    if (isBuiltInPragmaEditor()) {
+        let directLauncher = (MAIN && typeof MAIN.openPragmaMergeDirect === 'function')
+            ? MAIN.openPragmaMergeDirect.bind(MAIN)
+            : (typeof global.openPragmaMergeDirect === 'function' ? global.openPragmaMergeDirect : null);
+
+        if (directLauncher) {
+            directLauncher(localTempPath, '--rw', {
+                root: repoSshUrl,
+                onClosed: () => {
+                    stopWatchingFile(relativePath);
+                }
+            });
             return;
         }
 
@@ -485,6 +471,7 @@ async function launchEditorForFile(localTempPath, relativePath) {
         }
 
         exec(command, (error) => {
+            stopWatchingFile(relativePath);
             if (error && MAIN && typeof MAIN.pragmaLog === 'function') {
                 MAIN.pragmaLog(`Error starting pragma-merge from SSH File Browser: ${error}`);
             }
@@ -638,7 +625,7 @@ async function confirmCreateNewFile() {
 
     if (btn) btn.disabled = true;
     try {
-        let localTempPath = wslToWindowsPath(`${SSH_TEMP_FILE_LOCATION}/${relPath}`);
+        let localTempPath = path.join(SSH_TEMP_FILE_LOCATION, ...relPath.split('/'));
         let localDir = path.dirname(localTempPath);
         if (!fs.existsSync(localDir)) {
             fs.mkdirSync(localDir, { recursive: true });
@@ -658,7 +645,7 @@ async function confirmCreateNewFile() {
         }
 
         if (shouldOpen) {
-            startWatchingFile(relPath, localTempPath);
+            startWatchingFile(relPath, localTempPath, { isBuiltInEditor: isBuiltInPragmaEditor() });
             renderDirectoryTable();
             renderOpenFilesList();
             await launchEditorForFile(localTempPath, relPath);
@@ -740,15 +727,25 @@ async function confirmCreateNewFolder() {
 // CLOSE WARNING & LIFECYCLE MANAGEMENT
 // =============================================
 
+function getExternalWatchedEntries() {
+    let entries = [];
+    for (let [relPath, item] of openFilesMap.entries()) {
+        if (item && !item.isBuiltInEditor) {
+            entries.push([relPath, item]);
+        }
+    }
+    return entries;
+}
+
 function hasOpenWatchedFiles() {
-    return openFilesMap.size > 0;
+    return getExternalWatchedEntries().length > 0;
 }
 
 function updateCloseWarningDialogList() {
     let listEl = document.getElementById('closeWarningFileList');
     if (!listEl) return;
     listEl.innerHTML = '';
-    for (let [relPath, item] of openFilesMap.entries()) {
+    for (let [relPath, item] of getExternalWatchedEntries()) {
         let li = document.createElement('li');
         li.style.marginBottom = '4px';
         li.textContent = `${relPath} (${item.status || 'open'})`;
@@ -757,7 +754,7 @@ function updateCloseWarningDialogList() {
 }
 
 function requestCloseWithWarning(afterCloseCallback) {
-    if (forceClosing || openFilesMap.size === 0) {
+    if (forceClosing || !hasOpenWatchedFiles()) {
         stopAllWatchers();
         forceClosing = true;
         if (MAIN && typeof MAIN.onSshFileBrowserClosed === 'function') {

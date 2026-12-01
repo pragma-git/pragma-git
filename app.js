@@ -159,7 +159,11 @@ var isPaused = false; // Stop timer. In console, type :  isPaused = true
         const WAIT_TIME = 3000; // Time to wait for brief messages being shown (for instance in message field)
         const pathsep = require('path').sep;  // Os-dependent path separator
         const tmpdir = os.tmpdir();
-        var CWD_INIT = process.cwd();  // Store folder that pragma-git is opened in
+        var CWD_INIT = fs.existsSync(path.join(process.cwd(), 'gitconfigs'))
+            ? process.cwd()
+            : ((typeof nw !== 'undefined' && nw.__dirname && fs.existsSync(path.join(nw.__dirname, 'gitconfigs')))
+                ? nw.__dirname
+                : path.dirname(require.resolve('./package.json')));  // Store Pragma-git application root folder
         global.CWD_INIT = CWD_INIT;    // Can be found from all open windows
 
     // Modify simpleGit function
@@ -192,15 +196,8 @@ var isPaused = false; // Stop timer. In console, type :  isPaused = true
   
             //
             // Special if local is a folder on server over ssh
+            // Handled in-process via lib/simpleGitWithRetry.js -> ssh_folder/ssh-connection-pool.js
             //
-            
-            // Git binary linux, MacOS, Windows
-            let binary = [`${STARTDIR}${pathsep}ssh_folder${pathsep}ssh-git-client` ];
-            if (process.platform === 'win32') {  
-                let WSL_STARTDIR = STARTDIR.replaceAll('\\','/').replace(/^([a-zA-Z]):/, (m, d) => `/mnt/${d.toLowerCase()}`); // Support any drive letter (e.g. C:\ or D:\ -> /mnt/c or /mnt/d)
-                binary = ['wsl', `${WSL_STARTDIR}/ssh_folder/ssh-git-client` ]; // WSL abs path to ssh-git-client
-            }
-            
             let sshUrl = pwd;
            
             // Forward SSH key for this repo via process environment (PRAGMA_SSH_KEY)
@@ -212,32 +209,23 @@ var isPaused = false; // Stop timer. In console, type :  isPaused = true
                 }
             }
 
-            // The second config-row below is used to sneak the SSHURL into the ssh-git-client
-            //
-            // NOTE: The "configFile" file is already copied from GIT_CONFIG_FOLDER to server with function setupSshServer() 
-            //       The copy is performed when I change repo.  Thus, if config has been removed on ssh-server manually, this will fail until next repo change.
-            
-            
+            // NOTE: The "configFile" file is copied from GIT_CONFIG_FOLDER to server with setupSshServer()
+            // when switching repositories. SSHURL is passed via config and intercepted by simpleGitWithRetry.js.
             let gitInst = simpleGitDefault( 
                 {   
                     baseDir: STARTDIR,
+                    sshUrl: sshUrl,
                     spawnOptions: { env: gitSpawnEnv },
                     config: [   
                                 `include.path=${configFile}`, 
                                 `SSHURL=${sshUrl}` 
-                            ],
-                    unsafe: {  
-                        allowUnsafeCustomBinary: true
-                    } , 
-                    binary: binary  
+                            ]
                 }
             ); 
             if (gitInst && typeof gitInst.env === 'function' && gitSpawnEnv && Object.keys(gitSpawnEnv).length > 0) {
                 gitInst.env(gitSpawnEnv);
             }
             return gitInst;
-			// Note: cannot use a pwd to simpleGit, since it cannot use a path that does not exist locally.
-            // My ssh-git-client handles path by itself (by SSHURL being sneaked in via config parameters).
         }
  
  
@@ -294,7 +282,7 @@ var isPaused = false; // Stop timer. In console, type :  isPaused = true
 
       
     // Files & folders
-        const STARTDIR = process.cwd(); // Folder where this file was started
+        const STARTDIR = CWD_INIT; // Pragma-git application root folder
         const GIT_CONFIG_FOLDER = STARTDIR + pathsep + 'gitconfigs';  // Internally stored include scripts including mergetool definition.  See gitDefineBuiltInTools()
     
         let settingsDir = process.env.PRAGMA_SETTINGS_DIR || (os.homedir() + pathsep + '.Pragma-git'); 
@@ -611,18 +599,6 @@ async function _callback( name, event){
         var isRepo;
         let currentFolder = state.repos[state.repoNumber].localFolder;
         if ( currentFolder.startsWith('ssh:') ){  
-            // On Windows, if WSL is missing, silently revert without blocking modal dialog
-            if (process.platform === 'win32' && typeof isWslAvailable === 'function') {
-                let wslOk = await isWslAvailable();
-                if (!wslOk) {
-                    state.repoNumber = origRepoNumber;
-                    return;
-                }
-                // Ensure WSL ~/.ssh mirror is in sync with Windows keys when switching to an ssh repo
-                if (typeof syncSshKeysToWsl === 'function') {
-                    await syncSshKeysToWsl();
-                }
-            }
             try{
                 // Single SSH check on .git/HEAD verifies both folder existence and valid git repo at once
                 let repoKey = state.repos[state.repoNumber].sshKey || '';
@@ -1218,32 +1194,52 @@ async function _callback( name, event){
         // Windows solution
         //   
       
-            // Windows ssh folder
-			if ((process.platform === 'win32') && folder.startsWith('ssh:')) {
-			    const { exec } = require('child_process');
-			    const url = new URL(folder);
-			    const sshUser = url.username;
-			    const sshHost = url.hostname;
-			    const remotePath = url.pathname.replace(/\//g, '/'); // Normalize path
-			    let portCommand = url.port ? ` -p ${url.port}` : '';
-			
-			    // Construct the SSH command for WSL
-				const decodedPath = decodeURIComponent(remotePath); // Fix %20 from url
-				const  sshCommand = `ssh -t ${portCommand} ${sshUser}@${sshHost} \"cd '${decodedPath}' && bash \"`;  // Quote myself instead of JSON.stringify
+            // Windows ssh folder (open interactive SSH session in Command Prompt)
+            if ((process.platform === 'win32') && folder.startsWith('ssh:')) {
+                const { exec } = require('child_process');
+                const url = new URL(folder);
+                const sshUser = url.username;
+                const sshHost = url.hostname;
+                const remotePath = url.pathname.replace(/\\/g, '/');
+                const portCommand = url.port ? ` -p ${url.port}` : '';
+                const decodedPath = decodeURIComponent(remotePath);
+                const escapedRemotePath = decodedPath.replace(/'/g, "'\\''");
+                const sshTarget = sshUser ? `${sshUser}@${sshHost}` : sshHost;
 
-			    // Launch a new WSL terminal window and run the SSH command
-			    const terminalCommand = `start wsl.exe ${sshCommand}`;
-			
-			    exec(terminalCommand, (error, stdout, stderr) => {
-			        if (error) {
-			            console.error(`Error launching WSL: ${error.message}`);
-			            return;
-			        }
-			        console.log('WSL launched and SSH session started in target directory');
-			    });
-			
-			    break; // Exit switch
-			}
+                let keyArg = '';
+                const repoKey = (state.repos && state.repos[state.repoNumber] && state.repos[state.repoNumber].sshKey)
+                    ? state.repos[state.repoNumber].sshKey.trim()
+                    : '';
+                if (repoKey) {
+                    const normKey = path.normalize(repoKey).replace(/"/g, '""');
+                    keyArg = ` -i "${normKey}"`;
+                }
+
+                // If user configured a custom terminal in Settings -> Software -> Terminal, respect it if present
+                const customTerm = (state.tools && state.tools.terminal && state.tools.terminal.trim())
+                    ? state.tools.terminal.trim()
+                    : '';
+
+                const sshCommand = `ssh -t${portCommand}${keyArg} ${sshTarget} "cd '${escapedRemotePath}' && exec bash -l"`;
+                const windowTitle = `Pragma-git: ${sshTarget} - ${decodedPath}`;
+
+                let terminalCommand;
+                if (customTerm) {
+                    terminalCommand = `start "${windowTitle}" "${customTerm}" ${sshCommand}`;
+                } else {
+                    terminalCommand = `start "${windowTitle}" cmd.exe /k ${sshCommand}`;
+                }
+
+                exec(terminalCommand, (error, stdout, stderr) => {
+                    if (error) {
+                        console.error(`Error launching SSH terminal in CMD: ${error.message}`);
+                        return;
+                    }
+                    console.log('SSH session started in CMD window');
+                });
+
+                break; // Exit switch
+            }
 		
 
 				
@@ -1255,29 +1251,15 @@ async function _callback( name, event){
                 var isUncPath = require('is-unc-path');
                 if ( isUncPath(folder) ){
                     command = 'pushd "' + folder + '" & ' + 'cls & echo NOTE : OPEN UNC PATH = ' + folder + ' (TEMPORARY MOUNT POINT)';
-                    
-                    // TODO, make a script to find network maopped pahts; run : 
-                    // powershell -Command "& {Get-WmiObject Win32_MappedLogicalDisk |  select Name, ProviderName}"
-                    // 
-                    /*  Get output in the form:
-                      Name ProviderName
-                      ---- ------------
-                      G:   \\vll.se\gemensam
-                      H:   \\vll.se\users\HJ\jaax02
-                      K:   \\vll.se\data
-                      P:   \\vll.se\program
-                     */
-                     // Find the mapped name (G: etc) and replace path with part matching ProviderName
-    
                 }
-                terminalCommand = `start cmd.exe /K ${command}`
-			    exec(terminalCommand, (error, stdout, stderr) => {
-			        if (error) {
-			            console.error(`Error launching WSL: ${error.message}`);
-			            return;
-			        }
-			        console.log('WSL launched and SSH session started in target directory');
-			    });                
+                terminalCommand = `start cmd.exe /K ${command}`;
+                exec(terminalCommand, (error, stdout, stderr) => {
+                    if (error) {
+                        console.error(`Error launching terminal: ${error.message}`);
+                        return;
+                    }
+                    console.log('Terminal launched in target directory');
+                });                
                 
                 
             }
@@ -2327,8 +2309,6 @@ async function _callback( name, event){
                             reason = 'SSH offline';
                         } else if (reason === 'key rejected') {
                             reason = 'SSH key rejected';
-                        } else if (reason === 'wsl missing') {
-                            reason = 'WSL needed';
                         }
                     }
                     let reasonSuffix = reason ? ` (${reason})` : '';
@@ -3718,15 +3698,19 @@ async function _update2(){
                     let localReason = (cachedLocalStatus && cachedLocalStatus.reason && cachedLocalStatus.reason[state.repoNumber]) ? cachedLocalStatus.reason[state.repoNumber] : '';
 
                     if (isLocalDown) {
-                        let sshLabel = 'SSH folder offline';
-                        if (localReason === 'key rejected') {
-                            sshLabel = 'SSH key rejected';
-                        } else if (localReason === 'wsl missing') {
-                            sshLabel = 'WSL required';
+                        let sshLabel = 'folder offline';
+                        if (localReason === 'key rejected' || localReason === 'key not accepted') {
+                            sshLabel = 'key not accepted';
+                        } else if (localReason === 'too many tries' || localReason === 'login blocked') {
+                            sshLabel = 'too many tries';
                         } else if (localReason === 'no network') {
-                            sshLabel = 'SSH connection timed out';
+                            sshLabel = 'host offline';
+                        } else if (localReason === 'not a folder') {
+                            sshLabel = 'folder missing';
+                        } else if (localReason === 'not a repo') {
+                            sshLabel = 'not a repo';
                         }
-                        let displayText = `Local SSH : ${sshLabel}`;
+                        let displayText = `SSH: ${sshLabel}`;
                         if (remoteTextEl.innerText !== displayText) {
                             remoteTextEl.innerText = displayText;
                         }
@@ -4211,6 +4195,14 @@ async function _setMode( inputModeName){
             }
             setButtonText();// Set button
             document.getElementById('store-button').disabled = true;
+            let currentMsg = readMessage();
+            if (currentMsg && currentMsg.trim().length > 0) {
+                textOutput.value = currentMsg;
+                textOutput.readOnly = false;
+                writeTextOutput(textOutput);
+                await _setMode('CHANGED_FILES_TEXT_ENTERED');
+                return;
+            }
             let draft = getRepoDraftMessage();
             if (draft && draft.length > 0) {
                 textOutput.value = draft;
@@ -4321,6 +4313,46 @@ async function _setMode( inputModeName){
 }
 
 var pragmaMergeOpenWindows = new Map(); // Map filePath -> nw.Window for direct editor instances
+var pragmaMergeOpenMeta = new Map();    // Map filePath -> { filePath, root, mode }
+var pragmaMergeCloseCallbacks = new Map(); // Map filePath -> Set<Function>
+
+function registerPragmaMergeCloseCallback(filePath, callback) {
+    if (!filePath || typeof callback !== 'function') return;
+    if (!pragmaMergeCloseCallbacks.has(filePath)) {
+        pragmaMergeCloseCallbacks.set(filePath, new Set());
+    }
+    pragmaMergeCloseCallbacks.get(filePath).add(callback);
+}
+
+function getOpenPragmaMergeFilesForRepo(repoRoot) {
+    let cleanTarget = (repoRoot || '').replace(/\/+$/, '');
+    let results = [];
+    for (let [filePath, meta] of pragmaMergeOpenMeta.entries()) {
+        let w = pragmaMergeOpenWindows.get(filePath);
+        if (!w) {
+            pragmaMergeOpenMeta.delete(filePath);
+            continue;
+        }
+        try {
+            if (w.window && w.window.closed) {
+                pragmaMergeOpenWindows.delete(filePath);
+                pragmaMergeOpenMeta.delete(filePath);
+                continue;
+            }
+        } catch (e) {
+            pragmaMergeOpenWindows.delete(filePath);
+            pragmaMergeOpenMeta.delete(filePath);
+            continue;
+        }
+        let cleanMetaRoot = (meta && meta.root ? meta.root : '').replace(/\/+$/, '');
+        if (cleanTarget && cleanMetaRoot === cleanTarget) {
+            results.push({ ...meta });
+        }
+    }
+    return results;
+}
+global.registerPragmaMergeCloseCallback = registerPragmaMergeCloseCallback;
+global.getOpenPragmaMergeFilesForRepo = getOpenPragmaMergeFilesForRepo;
 
 function getSensibleMergeWindowSize(defaultWidth, defaultHeight, panes = 2) {
     let idealWidth = defaultWidth;
@@ -4383,14 +4415,23 @@ function updatePragmaMergeWindowSize(win, panes = 2) {
 global.updatePragmaMergeWindowSize = updatePragmaMergeWindowSize;
 
 function openPragmaMergeDirect(filePath, mode = '--rw', options = {}) {
+    if (options && typeof options.onClosed === 'function') {
+        registerPragmaMergeCloseCallback(filePath, options.onClosed);
+    }
+
     // Check if window already open for this exact filePath
     if (pragmaMergeOpenWindows.has(filePath)) {
         let existingWin = pragmaMergeOpenWindows.get(filePath);
         try {
-            existingWin.focus();
-            return existingWin;
+            if (!existingWin.window || !existingWin.window.closed) {
+                existingWin.focus();
+                return existingWin;
+            }
+            pragmaMergeOpenWindows.delete(filePath);
+            pragmaMergeOpenMeta.delete(filePath);
         } catch (e) {
             pragmaMergeOpenWindows.delete(filePath);
+            pragmaMergeOpenMeta.delete(filePath);
         }
     }
 
@@ -4422,8 +4463,12 @@ function openPragmaMergeDirect(filePath, mode = '--rw', options = {}) {
     }
 
     gui.Window.open(url, windowOptions, (win) => {
+        pragmaMergeOpenWindows.set(filePath, win);
+        pragmaMergeOpenMeta.set(filePath, { filePath, root: rootFolder, mode });
+
         win.on('loaded', () => {
             pragmaMergeOpenWindows.set(filePath, win);
+            pragmaMergeOpenMeta.set(filePath, { filePath, root: rootFolder, mode });
             if (!merge_win) {
                 merge_win = win;
             }
@@ -4437,6 +4482,14 @@ function openPragmaMergeDirect(filePath, mode = '--rw', options = {}) {
             win.on('close', function() {
                 updatePragmaMergeWindowSize(win, 1);
                 pragmaMergeOpenWindows.delete(filePath);
+                pragmaMergeOpenMeta.delete(filePath);
+                let closeSet = pragmaMergeCloseCallbacks.get(filePath);
+                pragmaMergeCloseCallbacks.delete(filePath);
+                if (closeSet) {
+                    for (let cb of closeSet) {
+                        try { cb(filePath); } catch (e) {}
+                    }
+                }
                 if (merge_win === win) {
                     let remaining = Array.from(pragmaMergeOpenWindows.values());
                     merge_win = remaining.length > 0 ? remaining[remaining.length - 1] : undefined;
@@ -4547,8 +4600,7 @@ function startPragmaMerge(sessionId, sessionDir){
                     
                     let folder = global.state.repos[global.state.repoNumber].localFolder;
                     if ( folder.startsWith('ssh:') ){
-						 console.log( `CMD = ${CWD_INIT}/ssh_folder/ssh-close-pragma-merge-ssh "${folder}" "${sessionId || ''}"` );
-                         await multiPlatformExecSync( folder , `${CWD_INIT}/ssh_folder/ssh-close-pragma-merge-ssh "${folder}" "${sessionId || ''}"` );
+                        await sshClosePragmaMerge(folder, sessionId || '');
                     }
                     
                 } );
@@ -4571,7 +4623,21 @@ function startPragmaAskPass(){
             show: false
         },
             win=>win.on('loaded', () => {       
-                          
+                // If Settings window is open, center askpass window directly over it
+                try {
+                    if (localState.settings && settings_win) {
+                        let winW = (win.width && win.width > 0) ? win.width : 300;
+                        let winH = (win.height && win.height > 0) ? win.height : 400;
+                        let posX = Math.round(settings_win.x + (settings_win.width - winW) / 2);
+                        let posY = Math.round(settings_win.y + (settings_win.height - winH) / 2);
+                        if (!isNaN(posX) && !isNaN(posY)) {
+                            win.moveTo(Math.max(0, posX), Math.max(0, posY));
+                        }
+                    }
+                } catch (e) {
+                    console.log('Failed positioning askpass window over Settings window:', e);
+                }
+
                 showWindow(win); // state.onAllWorkspaces=true opens in 1:st workspace. Workaround: creating window hidden (and then show)
                 
                 win.on('close', function() { 
@@ -4741,36 +4807,9 @@ function configFilePath( folder = ''){
     //
     
     if ( folder.startsWith('ssh:') ){  // Function definition sets empty folder to '' -- this avoids crash from "undefined.startsWith" 
-                
-        // SSH folder (work on a server over ssh)
-        // const SSH_TEMP_FILE_LOCATION='/tmp/pragma-git-ssh-folders';             // Called TEMP_FILE_LOCATION.  NOTE decalared in ssh_folder/ssh-functions bash script
-        const SSH_CONFIG_FILE_LOCATION_TEMPLATE='$HOME/.Pragma-git/pragma-git-config-ssh'   // git config file location for when running against a ssh folder. See setupSshServer()
-            
-        const urlParts = new URL( folder);  // ssh://jan@home-jan-ubuntu:22/home/jan/Desktop/ssh_local_test'
-        let sshHome;
-        
-        // Get remote platform from URL path or session cache (avoids guessing Linux when Mac is already known)
-        try{
-            const serverHost = urlParts.host || urlParts.hostname;
-            const serverKey = `${urlParts.username}@${serverHost}`;
-            let platform = (cachedLocalStatus && cachedLocalStatus.platform && cachedLocalStatus.platform[repoNumber]) || (typeof typeOfRepoServer !== 'undefined' && typeOfRepoServer._cache && typeOfRepoServer._cache[serverKey]);
-            if (platform == 'Mac' || urlParts.pathname.startsWith('/Users/')){
-                sshHome = `/Users/${urlParts.username}`
-            } else {
-                sshHome = `/home/${urlParts.username}`
-            }
-        }catch (err){
-            // Fallback -- guess linux system unless URL path starts with /Users/
-            sshHome = urlParts.pathname.startsWith('/Users/') ? `/Users/${urlParts.username}` : `/home/${urlParts.username}`;
-        }
-        
-        // Use sshHome in config file path     
-        try{
-            configfile = SSH_CONFIG_FILE_LOCATION_TEMPLATE.replace('$HOME', sshHome);
-        }catch (err){
-            console.error(`Error in configFilePath( ${folder}) -- ${err}`);
-        }
-        return configfile;  // Bail out if ssh
+        // ssh-connection-pool.js expands leading $HOME/ on the remote shell, working uniformly across
+        // Linux (/home/<user>), macOS (/Users/<user>), custom home paths, and ~/.ssh/config host aliases.
+        return '$HOME/.Pragma-git/pragma-git-config-ssh';
     }
     
     
@@ -4804,10 +4843,10 @@ function configFilePath( folder = ''){
         // Note : called win32 also for 64-bit  
         configfile = GIT_CONFIG_FOLDER + pathsep + 'pragma-git-config_win';
                    
-        // Special DEV
-        if ( STARTDIR.startsWith('C:\\Users') && !STARTDIR.includes('AppData\\Local\\Programs\\Pragma-git')  ){
-			// DEV is located somewhere on C:\Users, but so is also a local single-user install
-			// Therefore, exclude the single-user install location at user's "AppData\Local\Programs\Pragma-git"
+        // Special DEV (detect launching via nw.exe or running from a user directory outside installed AppData\Local\Programs\Pragma-git)
+        const execBase = path.basename(process.execPath || '').toLowerCase();
+        const isNwLauncher = execBase === 'nw.exe' || execBase === 'nw';
+        if ( isNwLauncher || (/^[a-zA-Z]:\\Users/i.test(STARTDIR) && !STARTDIR.toLowerCase().includes('appdata\\local\\programs\\pragma-git')) ){
             isDev = true;
         }
         break;
@@ -4871,7 +4910,8 @@ function configFilePath( folder = ''){
     // console.log('Config file = ' + configfile);
     // pragmaLog('Config file = ' + configfile);
       
-    return configfile;
+    // Normalize backslashes to forward slashes for Git include.path compatibility on Windows
+    return configfile.replaceAll('\\', '/');
 }
 async function gitStatus(){
     // Determine if changed files (from git status)
@@ -5367,8 +5407,14 @@ async function gitLocalFolder(){
     let gitFolders = [];
 
     try{
-        gitFolders.folderPath = await simpleGit(state.repos[state.repoNumber].localFolder)._executor.cwd;    
-        gitFolders.folderName = gitFolders.folderPath.replace(/^.*[\\\/]/, '');
+        let repoFolder = (state.repos && state.repos[state.repoNumber]) ? state.repos[state.repoNumber].localFolder : '';
+        if (repoFolder && repoFolder.startsWith('ssh:')) {
+            gitFolders.folderPath = repoFolder;
+            gitFolders.folderName = repoFolder.replace(/[\\\/]+$/, '').replace(/^.*[\\\/]/, '');
+        } else {
+            gitFolders.folderPath = await simpleGit(repoFolder)._executor.cwd;    
+            gitFolders.folderName = gitFolders.folderPath.replace(/^.*[\\\/]/, '');
+        }
      }catch(err){
         gitFolders.folderName = ""; 
         gitFolders.folderPath = ""; 
@@ -5735,7 +5781,7 @@ function hasUpstreamRemote() {
 }
 
 function getUpstreamDefaultBranch(folder, remoteName = 'upstream') {
-    if (!folder) return 'main';
+    if (!folder || folder.startsWith('ssh:') || !hasUpstreamRemote()) return 'main';
     const { execSync } = require('child_process');
     try {
         let symRef = execSync(`git symbolic-ref --short refs/remotes/${remoteName}/HEAD`, { cwd: folder, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }).trim();
@@ -6731,8 +6777,8 @@ async function cacheBranchList(){
                         cachedBranchList.branches[ thisBranchName ].upstreamAhead = false;
                     }
                     
-                    // Only add promise if a new upstream
-                    if ( upstreamName !== last){
+                    // Only add promise if a new non-origin upstream
+                    if ( upstreamName !== last && upstreamName !== 'origin' ){
                         promises.push( gitListUpstreamsNeedingFetch( upstreamName ) );  // Add promise
                     }
                     last = upstreamName;
@@ -6753,24 +6799,26 @@ async function cacheBranchList(){
             const { execSync } = require('child_process');
             let current = (typeof status_data !== 'undefined' && status_data && status_data.current) ? status_data.current : 'HEAD';
             let localFolder = (state.repos && state.repos[state.repoNumber]) ? state.repos[state.repoNumber].localFolder : '';
-            let upstreamDefault = getUpstreamDefaultBranch(localFolder, 'upstream');
-            for (let b of cachedBranchList.all) {
-                if (b.startsWith('remotes/') && !b.startsWith('remotes/origin/')) {
-                    if (!isRelevantUpstreamBranch(b, current, upstreamDefault)) {
-                        continue;
-                    }
-                    try {
-                        let countStr = execSync(`git rev-list --count ${current}..${b}`, { cwd: localFolder, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }).trim();
-                        let count = parseInt(countStr, 10) || 0;
-                        if (count > 0) {
-                            if (!cachedBranchList.branches[b]) {
-                                cachedBranchList.branches[b] = {current: false, name: b, commit: undefined, label: undefined, show: true};
-                            }
-                            cachedBranchList.branches[b].upstreamAhead = true;
-                            cachedBranchList.branches[b].behindCount = count;
+            if (localFolder && !localFolder.startsWith('ssh:') && hasUpstreamRemote()) {
+                let upstreamDefault = getUpstreamDefaultBranch(localFolder, 'upstream');
+                for (let b of cachedBranchList.all) {
+                    if (b.startsWith('remotes/') && !b.startsWith('remotes/origin/')) {
+                        if (!isRelevantUpstreamBranch(b, current, upstreamDefault)) {
+                            continue;
                         }
-                    } catch (e) {
-                        // branch or ref may not exist
+                        try {
+                            let countStr = execSync(`git rev-list --count ${current}..${b}`, { cwd: localFolder, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }).trim();
+                            let count = parseInt(countStr, 10) || 0;
+                            if (count > 0) {
+                                if (!cachedBranchList.branches[b]) {
+                                    cachedBranchList.branches[b] = {current: false, name: b, commit: undefined, label: undefined, show: true};
+                                }
+                                cachedBranchList.branches[b].upstreamAhead = true;
+                                cachedBranchList.branches[b].behindCount = count;
+                            }
+                        } catch (e) {
+                            // branch or ref may not exist
+                        }
                     }
                 }
             }
@@ -6789,13 +6837,17 @@ async function cacheBranchList(){
     }
         async function gitListUpstreamsNeedingFetch(branchName){
             // Sets upstreamAhead flag and computes behind count
+            let localFolder = (state.repos && state.repos[state.repoNumber]) ? state.repos[state.repoNumber].localFolder : '';
+            if (!localFolder || localFolder.startsWith('ssh:')) {
+                return;
+            }
             
             return new Promise((resolve) => {
                 let INCLUDE_PATH = typeof configFile !== 'undefined' ? `include.path = ${configFile}` : '';
-                let configFlag = INCLUDE_PATH ? `-c '${INCLUDE_PATH}' ` : '';
-                let RUN = `cd '${state.repos[state.repoNumber].localFolder}' && export GIT_TERMINAL_PROMPT=0; export GIT_ASKPASS=true; git ${configFlag}-c core.askpass= fetch --dry-run ${branchName}`;
+                let configFlag = INCLUDE_PATH ? `-c "${INCLUDE_PATH}" ` : '';
+                let RUN = `git ${configFlag}-c core.askpass= fetch --dry-run ${branchName}`;
             
-                exec( RUN , 
+                exec( RUN , { cwd: localFolder, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'true', GCM_INTERACTIVE: 'never' } },
                     async (error, stdout, stderr) => { 
             
                         // Typical response (or totally empty if fetch is not needed) :
@@ -6821,7 +6873,7 @@ async function cacheBranchList(){
                                         let range = diffParts[0];
                                         try {
                                             const { execSync } = require('child_process');
-                                            let res = execSync(`cd '${state.repos[state.repoNumber].localFolder}' && git rev-list --count ${range}`, { encoding: 'utf8' }).trim();
+                                            let res = execSync(`git rev-list --count ${range}`, { cwd: localFolder, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }).trim();
                                             count = parseInt(res, 10) || 1;
                                         } catch (e) {
                                             count = 1;
@@ -6830,7 +6882,7 @@ async function cacheBranchList(){
                                         // Brand new upstream branch or ref not locally present
                                         try {
                                             const { execSync } = require('child_process');
-                                            let res = execSync(`cd '${state.repos[state.repoNumber].localFolder}' && git rev-list --count HEAD..${branchName}/${remoteBranchShortName.replace(branchName + '/', '')}`, { encoding: 'utf8' }).trim();
+                                            let res = execSync(`git rev-list --count HEAD..${branchName}/${remoteBranchShortName.replace(branchName + '/', '')}`, { cwd: localFolder, encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }).trim();
                                             count = parseInt(res, 10) || 1;
                                         } catch (e) {
                                             count = 1;
@@ -6969,7 +7021,14 @@ async function cacheRemoteOriginStatus( start = 0 ){
         newCachedRemoteOrigins.remoteURL[repoNumber]  =  state.repos[repoNumber].remoteURL;
         
         // Get remote repo, and process (set state.repos[i].remoteURL , and test)
-        await simpleGit( folder ).remote( [ '-v'], onRemote);
+        let result;
+        let remoteErr;
+        try {
+            result = await simpleGit( folder ).remote( [ '-v'] );
+        } catch (err) {
+            remoteErr = err;
+        }
+        await onRemote(remoteErr, result);
         
         // Processing function 
         async function onRemote(err, result) {
@@ -6990,7 +7049,7 @@ async function cacheRemoteOriginStatus( start = 0 ){
                 console.error( 'configFilePath = ' + configFilePath( folder ) );
                 console.error( 'folder = ' + folder );
                 
-                console.error( `await simpleGit( ${folder} ).remote( [ '-v'], onRemote);`);
+                console.error( `await simpleGit( ${folder} ).remote( [ '-v'] );`);
                 console.error(err);
                 return
             }
@@ -7010,6 +7069,10 @@ async function cacheRemoteOriginStatus( start = 0 ){
                 // CORE functionalisty -- update and test if remote origin
                 if ( upstreamName == 'origin'){       
                     state.repos[repoNumber].remoteURL = upstreamURL;  // New URL from repo (otherwise untouched)
+                    newCachedRemoteOrigins.remoteURL[repoNumber] = upstreamURL;
+                    if (cachedRemoteOrigins.remoteURL) {
+                        cachedRemoteOrigins.remoteURL[repoNumber] = upstreamURL;
+                    }
                     
                     // Test if remote is active
                     newCachedRemoteOrigins.isActiveRemote[repoNumber]  =  await testRemoteOrigin( repoNumber);
@@ -7127,13 +7190,6 @@ async function cacheLocalFolderExistStatus( start = 0 ){
             promisesLocal.push( testLocalStatus( i, state.repos[ i ].localFolder) ); 
         }
     }
-
-    // On Windows, if any SSH repos exist, ensure keys are synced once before running SSH checks
-    if (promisesSSH.length > 0 && process.platform === 'win32' && typeof syncSshKeysToWsl === 'function') {
-        try {
-            await syncSshKeysToWsl();
-        } catch (e) {}
-    }
     
     //promisesSSH.push( cachedLocalStatus = cachedLocalStatus );
     
@@ -7174,9 +7230,9 @@ async function cacheLocalFolderExistStatus( start = 0 ){
                 cachedLocalStatus.reason[ repoNumber] = '';
                 cachedLocalStatus.platform[ repoNumber] = await typeOfRepoServer(folder, repoKey);
             } else {
-                // Skip secondary folder probe if SSH already failed due to network, rejected key, or missing WSL
+                // Skip secondary folder probe if SSH already failed due to network or rejected key
                 let headReason = (typeof fs_existsSync.lastReason !== 'undefined' && fs_existsSync.lastReason) ? fs_existsSync.lastReason : '';
-                if (headReason === 'no network' || headReason === 'key rejected' || headReason === 'wsl missing') {
+                if (headReason === 'no network' || headReason === 'key rejected') {
                     cachedLocalStatus.exists[ repoNumber] = false;
                 } else {
                     cachedLocalStatus.exists[ repoNumber] = await fs_existsSync(folder, repoKey);
@@ -7559,19 +7615,27 @@ async function setupSshServer( force = false ){ // Copies config, and executable
         return;
     }
 
-    // Try known platform home directory first so macOS servers do not waste 3 failed Linux scp attempts
+    // Query exact remote $HOME first (supports Linux, macOS, domain/LDAP home paths, and ~/.ssh/config aliases without username@)
+    const userPrefix = urlParts.username ? `${urlParts.username}@` : '';
     const cachedPlat = (typeOfRepoServer._cache && typeOfRepoServer._cache[serverKey]) || (cachedLocalStatus && cachedLocalStatus.platform && cachedLocalStatus.platform[state.repoNumber]);
     const isMac = (urlParts.pathname.startsWith('/Users/') || cachedPlat === 'Mac');
     const primaryHome = isMac ? `/Users/${urlParts.username}` : `/home/${urlParts.username}`;
     const fallbackHome = isMac ? `/home/${urlParts.username}` : `/Users/${urlParts.username}`;
-    
+    let remoteHome = '';
+    try {
+        const probed = await sshExec(sshUrl, 'printf "%s" "$HOME"', { timeoutMs: 5000 });
+        if (probed && probed.trim().startsWith('/')) {
+            remoteHome = probed.trim();
+        }
+    } catch (probeErr) {}
+
     try{
-        const baseUrl = `${urlParts.protocol}//${urlParts.username}@${serverHost}${primaryHome}`;
+        const baseUrl = `${urlParts.protocol}//${userPrefix}${serverHost}${remoteHome || primaryHome}`;
         await putFiles(baseUrl);
         setupSshServer._initialized.add(serverKey);
     }catch (err){
         try {
-            const baseUrl = `${urlParts.protocol}//${urlParts.username}@${serverHost}${fallbackHome}`;
+            const baseUrl = `${urlParts.protocol}//${userPrefix}${serverHost}${fallbackHome}`;
             await putFiles(baseUrl);
             setupSshServer._initialized.add(serverKey);
         } catch (err2) {
@@ -7581,27 +7645,26 @@ async function setupSshServer( force = false ){ // Copies config, and executable
     
     // Internal function
     async function putFiles(baseUrl){
-               
-        // Copy config to ssh server -- 'pragma-git-config-ssh' (SSH_CONFIG_FILE_LOCATION)
-        await sshPutSimple( CWD_INIT + pathsep + 'gitconfigs' + pathsep + 'pragma-git-config_linux_ssh_server' , 
-                            `${baseUrl}/.Pragma-git/pragma-git-config-ssh` 
-                           ); 
-                           
-        // Copy pragma-merge executable
-        await sshPutSimple( CWD_INIT + pathsep + 'pragma-merge'  , 
-                            `${baseUrl}/.Pragma-git/pragma-merge` 
-                           );  
-        
-        
-        // Copy pragma-askpass and rename it to pragma-askpass-ssh
-        await sshPutSimple( CWD_INIT + pathsep + 'pragma-askpass'  , 
-                            `${baseUrl}/.Pragma-git/pragma-askpass-ssh` 
-                           );  
-
-        // Clean up any stale signaling or temp files from previous crashed sessions on remote
+        // Ensure .Pragma-git exists and clean up any stale signaling or temp files from previous crashed sessions in a single SSH call
         try {
-            await sshExec(baseUrl, `rm -f '/tmp/git_diff_file_list.txt' "$HOME/.Pragma-git/.tmp/pragma-merge-running-ssh" "$HOME/.Pragma-git/.tmp/pragma-askpass-running-ssh" "$HOME/.Pragma-git/.tmp/askpass_first-ssh"`);
+            await sshExec(baseUrl, `mkdir -p "$HOME/.Pragma-git" && rm -f '/tmp/git_diff_file_list.txt' "$HOME/.Pragma-git/.tmp/pragma-merge-running-ssh" "$HOME/.Pragma-git/.tmp/pragma-askpass-running-ssh" "$HOME/.Pragma-git/.tmp/askpass_first-ssh"`);
         } catch (ignoreErr) {}
+
+        // Upload config, pragma-merge, and pragma-askpass-ssh concurrently over SFTP
+        await Promise.all([
+            sshPutSimple(
+                CWD_INIT + pathsep + 'gitconfigs' + pathsep + 'pragma-git-config_linux_ssh_server',
+                `${baseUrl}/.Pragma-git/pragma-git-config-ssh`
+            ),
+            sshPutSimple(
+                CWD_INIT + pathsep + 'pragma-merge',
+                `${baseUrl}/.Pragma-git/pragma-merge`
+            ),
+            sshPutSimple(
+                CWD_INIT + pathsep + 'pragma-askpass',
+                `${baseUrl}/.Pragma-git/pragma-askpass-ssh`
+            )
+        ]);
     }
  
 }
@@ -7623,9 +7686,9 @@ function waitTime( delay) {
   })
 }
 
-async function mkdir(dir){        // Make local folder
-    if (! await fs_existsSync(dir)){
-        await fs_mkdir( dir);   // Use this for both ssh-folder and local folder
+async function mkdir(dir, sshKey = ''){        // Make local or ssh folder
+    if (! await fs_existsSync(dir, sshKey)){
+        await fs_mkdir(dir, sshKey);   // Use this for both ssh-folder and local folder
     }
 }
 function rmLocalFile(localFile){
@@ -7962,7 +8025,7 @@ async function multiPlatformExecSync( folder, cmd, forcelocal = false, mode, tim
      //    cmd              command to run in terminal
      //
      // Optional inputs:
-     //		forcelocal		Windows typically runs git on ssh-folder over WSL.  Force running local git-bash instead
+     //     forcelocal      Kept for backward compatibility (Windows always uses local Git Bash)
      //     mode            'timeout'
      //     timeoutInMs     
      //     execExtra       optional object, e.g. { sshKey: '...' }
@@ -7986,7 +8049,7 @@ async function multiPlatformExecSync( folder, cmd, forcelocal = false, mode, tim
     }
 
     // Attach SSH key environment if running an ssh operation
-    if (folder.startsWith('ssh:') && typeof sshKeyEnv === 'function') {
+    if (folder && folder.startsWith('ssh:') && typeof sshKeyEnv === 'function') {
         let keyOverride = (execExtra && execExtra.sshKey) ? execExtra.sshKey : '';
         let keyEnvs = sshKeyEnv(folder, keyOverride);
         if (keyEnvs && Object.keys(keyEnvs).length > 0) {
@@ -7995,86 +8058,61 @@ async function multiPlatformExecSync( folder, cmd, forcelocal = false, mode, tim
     }
 
     //
-    
-    //
     // MacOS or Linux
     //
 	if ( (process.platform === 'darwin') || (process.platform === 'linux') ) {
-		// Linux or Mac
-        
-        // If ssh
-        if ( folder.startsWith('ssh:') ) {
-            
-            try{
-                return await runCommandWithTimeout(cmd, options, timeoutInMs);
-            }catch (err){
-                console.error( err);
-                throw err;
+        try {
+            return await runCommandWithTimeout(cmd, options, timeoutInMs);
+        } catch (err) {
+            if (folder && folder.startsWith('ssh:')) {
+                console.error(err);
             }
+            throw err;
         }
-        
-        // Local (not ssh) if here
-        return await runCommandWithTimeout( cmd, options, timeoutInMs );
-
 	}
-	
 
     //
-    // Windows local 
-    //    
-	if ( forcelocal || 
-			( (process.platform === 'win32') &&  !folder.startsWith('ssh:') ) 
-		)
-		{  
-		// forcelocal=true overrides test after ||
-		// So, always run this if forcelocal==true
-			
-		try{
-            let winOptions = {
-                ...options,
-                env: { ...(options.env || {}), PATH: 'PATH:/mingw64/bin/' },
-                shell: 'C:\\Program Files\\git\\usr\\bin\\bash.exe'
-            };
-			out = await runCommandWithTimeout( cmd, winOptions, timeoutInMs );
-            return out;
-
-		} catch (err) {
-			  console.warn('Warning :', err.message);
-			  console.warn('stderr:', err.stderr?.toString());
-			  //process.platform = 'win32';
-			  throw new Error( `multiPlatformExecSync error: = ${err}`);
-		}
-	}	
-
+    // Windows (Git Bash for both local and SSH helper commands)
     //
-    // Windows ssh-folder (run using wsl) 
-    //   
-	if ( !forcelocal && 
-			( (process.platform === 'win32') &&  folder.startsWith('ssh:') ) 
-		)
-		// forcelocal=false is required 
-		// So, run this only if :  1) forcelocal==false, AND 2) win32,  AND 3)  'ssh:'
-		{  
-		cmd = cmd.replaceAll('\\','/').replaceAll(/(^|[\s"'])([a-zA-Z]):\//g, (match, prefix, drive) => `${prefix}/mnt/${drive.toLowerCase()}/`);  // Change Windows drive paths to wsl paths
-
-		try{
-
-			 let out =  await runCommandWithTimeout(`wsl bash -c "${cmd.replace(/"/g, '\\"')}"`, options, timeoutInMs);
-			 
-			 console.log('Output:', out);
-             return out;
-		} catch (err) {
-			  console.warn('Warning:', err.message);
-			  let stderrStr = err.stderr ? err.stderr.toString() : '';
-			  if (stderrStr) console.warn('stderr:', stderrStr);
-			  let errStr = (err?.message || stderrStr || err?.toString() || '');
-			  if (errStr.includes('is not recognized') || errStr.includes('cannot find the file specified') || err?.code === 127) {
-			      throw new Error(`WSL is required on Windows to access SSH repositories. Please install WSL by running 'wsl --install' in PowerShell.`);
-			  }
-			  let detailedMsg = stderrStr ? `${err.message || err} (stderr: ${stderrStr.trim()})` : (err.message || err);
-			  throw new Error( `multiPlatformExecSync error: = ${detailedMsg}`);
+	if (process.platform === 'win32') {
+		if (folder && folder.startsWith('ssh:') && !forcelocal) {
+			// Normalize embedded Windows drive paths (e.g. C:\foo -> /c/foo) for Git Bash
+			cmd = cmd.replaceAll('\\', '/').replaceAll(/(^|[\s"'])([a-zA-Z]):\//g, (match, prefix, drive) => `${prefix}/${drive.toLowerCase()}/`);
 		}
 
+		const gitBashExe = (typeof getGitBashExecutable === 'function')
+			? getGitBashExecutable()
+			: 'C:\\Program Files\\Git\\bin\\bash.exe';
+		const gitRoot = path.resolve(path.dirname(gitBashExe), gitBashExe.toLowerCase().includes('\\usr\\bin\\') ? '../..' : '..');
+		const extraPaths = [
+			path.join(gitRoot, 'cmd'),
+			path.join(gitRoot, 'mingw64', 'bin'),
+			path.join(gitRoot, 'usr', 'bin')
+		];
+		const baseEnv = Object.assign({}, process.env, options.env || {});
+		const existingPath = baseEnv.PATH || baseEnv.Path || baseEnv.path || '';
+		for (const k of Object.keys(baseEnv)) {
+			if (k.toUpperCase() === 'PATH' && k !== 'PATH') {
+				delete baseEnv[k];
+			}
+		}
+		baseEnv.PATH = extraPaths.concat(existingPath ? [existingPath] : []).join(';');
+
+		try {
+			const winOptions = {
+				...options,
+				env: baseEnv,
+				shell: gitBashExe
+			};
+			out = await runCommandWithTimeout(cmd, winOptions, timeoutInMs);
+			return out;
+		} catch (err) {
+			console.warn('Warning:', err.message);
+			const stderrStr = err.stderr ? err.stderr.toString() : '';
+			if (stderrStr) console.warn('stderr:', stderrStr);
+			const detailedMsg = stderrStr ? `${err.message || err} (stderr: ${stderrStr.trim()})` : (err.message || err);
+			throw new Error(`multiPlatformExecSync error: = ${detailedMsg}`);
+		}
 	}
 
 }
@@ -8830,7 +8868,7 @@ function showSshFileBrowser(sshFolder) {
 
     let repoName = sshFolder.split('/').filter(Boolean).pop() || sshFolder;
     let title = `SSH Server Files - ${repoName}`;
-    let browserSize = getSensibleWindowSize(850, 750);
+    let browserSize = getSensibleWindowSize(650, 720);
     let url = 'sshFileBrowser.html?repo=' + encodeURIComponent(sshFolder);
 
     // If an SSH file browser is already open, offset the new window by ~20px down and right

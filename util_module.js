@@ -162,5 +162,57 @@ myModule.isHiddenBranch = function( hiddenBranchNames, branchToCheck){
 
 
 
+// Non-text (binary) file detection and OS default application launcher
+myModule.isNonTextFile = function(filePathOrBuffer) {
+    const { isBinaryFileSync } = require('isbinaryfile');
+    try {
+        if (!filePathOrBuffer) {
+            return false;
+        }
+        if (Buffer.isBuffer(filePathOrBuffer)) {
+            return filePathOrBuffer.length > 0 && isBinaryFileSync(filePathOrBuffer);
+        }
+        if (typeof filePathOrBuffer === 'string' && fs.existsSync(filePathOrBuffer)) {
+            const stat = fs.statSync(filePathOrBuffer);
+            if (!stat.isFile() || stat.size === 0) {
+                return false;
+            }
+            return isBinaryFileSync(filePathOrBuffer);
+        }
+    } catch (err) {
+        return false;
+    }
+    return false;
+};
+
+myModule.openInOsDefaultApp = function(filePath, guiShell) {
+    const path = require('path');
+    const { execFile } = require('child_process');
+    const resolvedPath = path.resolve(filePath);
+
+    return new Promise((resolve) => {
+        if (process.platform === 'win32') {
+            try {
+                const ok = guiShell && typeof guiShell.openItem === 'function'
+                    ? guiShell.openItem(resolvedPath)
+                    : false;
+                resolve({ opened: Boolean(ok) });
+            } catch (err) {
+                resolve({ opened: false, error: err });
+            }
+            return;
+        }
+
+        const cmd = process.platform === 'darwin' ? 'open' : 'xdg-open';
+        execFile(cmd, [resolvedPath], (err) => {
+            if (err) {
+                resolve({ opened: false, error: err });
+            } else {
+                resolve({ opened: true });
+            }
+        });
+    });
+};
+
 // Export
 module.exports = myModule 

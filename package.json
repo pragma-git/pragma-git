@@ -19,6 +19,7 @@
     "icon": "./images/icon.png"
   },
   "scripts": {
+    "postinstall": "node -e \"const fs=require('fs'); for(const p of ['node_modules/cpu-features/build','node_modules/ssh2/lib/protocol/crypto/build']) try{fs.rmSync(p,{recursive:true,force:true})}catch{}\"",
     "start": "/Applications/nwjs.app/Contents/MacOS/nwjs  --remote-debugging-port=9222 .",
     "test": "./_run_tests"
   },
@@ -36,6 +37,8 @@
     "mime-types": "^2.1.35",
     "node-fetch": "^2.7.0",
     "simple-git": "^4.0.2",
+    "ssh-config": "^5.3.1",
+    "ssh2": "^1.17.0",
     "windows-network-drive": "^3.0.2"
   },
   "devDependencies": {
