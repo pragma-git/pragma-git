@@ -37,6 +37,7 @@
   - Updated `HELP/SSH File Browser.html` and `HELP/Modified Files.html`.
 * **SSH File Browser UI Streamlined & Help Updated**:
   - Resized default window dimensions to 650x720 in `app.js`, streamlined `..` parent row and open-files layout, and updated `HELP/SSH File Browser.html`.
+  - Adjusted `.folder-img-icon` (18×18px, warm amber/gold filter) and `.file-svg-icon` (11.5×16px, cool slate-blue paper SVG) in `sshFileBrowser.html` / `sshFileBrowser.js` for balanced height and cross-OS light/dark visual distinction.
 
 ---
 

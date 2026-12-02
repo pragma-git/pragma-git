@@ -205,33 +205,7 @@
         }
 
         .folder-img-icon {
-            width: 17px;
-            height: 17px;
-            vertical-align: middle;
-            user-select: none;
-            -webkit-user-drag: none;
-            transition: filter 0.1s ease;
-        }
-
-        body.light .folder-img-icon {
-            filter: var(--titlebar-icon-filter, brightness(0.35));
-        }
-
-        body.light .entry-row:hover .folder-img-icon {
-            filter: var(--titlebar-icon-hover-filter, brightness(0.05));
-        }
-
-        body.dark .folder-img-icon {
-            filter: var(--titlebar-icon-filter, none);
-        }
-
-        body.dark .entry-row:hover .folder-img-icon {
-            filter: brightness(1.2);
-        }
-
-        /* Standing rectangle file icon (proportions of A4 paper 1:1.41) */
-        .file-svg-icon {
-            width: 13px;
+            width: 18px;
             height: 18px;
             vertical-align: middle;
             user-select: none;
@@ -239,20 +213,46 @@
             transition: filter 0.1s ease;
         }
 
+        body.light .folder-img-icon {
+            filter: sepia(1) saturate(2.8) hue-rotate(8deg) brightness(0.78);
+        }
+
+        body.light .entry-row:hover .folder-img-icon {
+            filter: sepia(1) saturate(3.2) hue-rotate(8deg) brightness(0.65);
+        }
+
+        body.dark .folder-img-icon {
+            filter: sepia(0.9) saturate(2.5) hue-rotate(8deg) brightness(1.0);
+        }
+
+        body.dark .entry-row:hover .folder-img-icon {
+            filter: sepia(0.9) saturate(2.8) hue-rotate(8deg) brightness(1.15);
+        }
+
+        /* Standing rectangle file icon (proportions of A4 paper 1:1.41) */
+        .file-svg-icon {
+            width: 11.5px;
+            height: 16px;
+            vertical-align: middle;
+            user-select: none;
+            -webkit-user-drag: none;
+            transition: filter 0.1s ease;
+        }
+
         body.light .file-svg-icon {
-            filter: var(--titlebar-icon-filter, brightness(0.35));
+            filter: none;
         }
 
         body.light .entry-row:hover .file-svg-icon {
-            filter: var(--titlebar-icon-hover-filter, brightness(0.05));
+            filter: brightness(0.9);
         }
 
         body.dark .file-svg-icon {
-            filter: var(--titlebar-icon-filter, none);
+            filter: none;
         }
 
         body.dark .entry-row:hover .file-svg-icon {
-            filter: brightness(1.2);
+            filter: brightness(1.15);
         }
 
         .folder-name {

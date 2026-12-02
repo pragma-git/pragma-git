@@ -231,8 +231,8 @@ function renderDirectoryTable() {
             let isWatched = openFilesMap.has(entry.relativePath);
             let badgeHtml = isWatched ? `<span class="open-badge">open</span>` : '';
             let fileIconSvg = `<svg class="file-svg-icon" viewBox="0 0 13 18" fill="none" xmlns="http://www.w3.org/2000/svg">`
-                + `<path d="M1.5 1.5H8L11.5 5V16.5H1.5V1.5Z" fill="white" stroke="white" stroke-width="1.3" stroke-linejoin="round"/>`
-                + `<path d="M8 1.5V5H11.5" fill="none" stroke="#222" stroke-width="1" stroke-linejoin="round"/>`
+                + `<path d="M1.5 1.5H8L11.5 5V16.5H1.5V1.5Z" fill="#dce8f5" stroke="#5c7a99" stroke-width="1.3" stroke-linejoin="round"/>`
+                + `<path d="M8 1.5V5H11.5" fill="none" stroke="#5c7a99" stroke-width="1" stroke-linejoin="round"/>`
                 + `</svg>`;
             nameCell.innerHTML = `<span class="entry-icon">${fileIconSvg}</span><span>${escapeHtml(entry.name)}</span>${badgeHtml}`;
         }
