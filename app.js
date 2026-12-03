@@ -2194,6 +2194,7 @@ async function _callback( name, event){
         ensureLastOpenedInitialized();
         let recent = [];
         for (let i = 0; i < state.repos.length; i++) {
+            if (i === state.repoNumber) continue;
             let r = state.repos[i];
             if (r && r.lastOpened) {
                 recent.push({ index: i, lastOpened: r.lastOpened });

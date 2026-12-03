@@ -19,6 +19,8 @@
 ---
 
 ### 📋 Current Status & Tasks
+* **Recent Repos Menu**:
+  - Updated `getRecentRepoIndices()` in `app.js` to exclude the currently active repo (`state.repoNumber`) so the previous repo appears at the top (`(No recent repos)` is shown when empty).
 * **Chromium Background Networking Disabled**:
   - Updated `package.json` `chromium-args` with `--disable-background-networking --disable-component-update --disable-sync --metrics-recording-only --no-pings` to prevent NW.js Chromium "call home" traffic.
 * **UI Test & App Pull Robustness Fixes**:
