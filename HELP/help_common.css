@@ -1,0 +1,126 @@
+.help-doc {
+    --help-card-bg: rgba(255, 255, 255, 0.65);
+    --help-card-border: rgba(0, 0, 0, 0.09);
+    --help-code-bg: rgba(0, 0, 0, 0.06);
+    --help-kbd-bg: rgba(0, 0, 0, 0.05);
+    --help-kbd-border: rgba(0, 0, 0, 0.2);
+
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--body-text);
+    margin: 0;
+    padding: 8px 4px 16px 4px;
+}
+
+body.dark .help-doc {
+    --help-card-bg: rgba(255, 255, 255, 0.05);
+    --help-card-border: rgba(255, 255, 255, 0.12);
+    --help-code-bg: rgba(255, 255, 255, 0.08);
+    --help-kbd-bg: rgba(255, 255, 255, 0.08);
+    --help-kbd-border: rgba(255, 255, 255, 0.22);
+}
+
+.help-doc .help-card {
+    background: var(--help-card-bg);
+    border: 1px solid var(--help-card-border);
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin-bottom: 12px;
+}
+
+.help-doc h2 {
+    margin: 0 0 10px 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--header-color);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--help-card-border);
+}
+
+.help-doc h3 {
+    margin: 12px 0 6px 0;
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--header-color);
+}
+
+.help-doc h4 {
+    margin: 0 0 8px 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--header-color);
+    padding-bottom: 5px;
+    border-bottom: 1px solid var(--help-card-border);
+}
+
+.help-doc .help-card h4:not(:first-child) {
+    margin-top: 14px;
+}
+
+.help-doc p {
+    margin: 0 0 8px 0;
+}
+
+.help-doc p:last-child {
+    margin-bottom: 0;
+}
+
+.help-doc ul,
+.help-doc ol {
+    margin: 6px 0 8px 0;
+    padding-left: 20px;
+}
+
+.help-doc li {
+    margin-bottom: 5px;
+}
+
+.help-doc li:last-child {
+    margin-bottom: 0;
+}
+
+.help-doc dl {
+    margin: 6px 0 8px 0;
+}
+
+.help-doc dt {
+    font-weight: 600;
+    margin-bottom: 4px;
+}
+
+.help-doc dd {
+    margin: 0 0 4px 16px;
+}
+
+.help-doc code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--help-code-bg);
+}
+
+.help-doc kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--help-kbd-bg);
+    border: 1px solid var(--help-kbd-border);
+}
+
+.help-doc .inline-icon {
+    vertical-align: middle;
+    margin: 0 2px;
+}
+
+.help-doc figure {
+    margin: 10px 0 4px 0;
+}
+
+.help-doc figcaption {
+    font-size: 12px;
+    opacity: 0.85;
+    margin-top: 4px;
+}

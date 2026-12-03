@@ -645,8 +645,13 @@
             <h1 class="header-title">Pragma-git Help & Guide</h1>
             <span class="header-version">v<span id="version">...</span></span>
         </div>
-        <div style="font-size: 11px; color: var(--dim-text);">
-            Click any icon or control on the visual interface map below to jump directly to its guide.
+        <div style="display: flex; align-items: center; gap: 20px;">
+            <span style="font-size: 11px; color: var(--dim-text);">
+                Click any icon or control on the visual interface map below to jump directly to its guide.
+            </span>
+            <button title="Find in page (Cmd+F / Ctrl+F)" style="background: var(--body-background); border: 1px solid var(--help-card-border); border-radius: 6px; padding: 4px 6px; cursor: pointer; display: flex; align-items: center;" onclick="if(typeof findInNw !== 'undefined' && findInNw.showSearchBox){ findInNw.showSearchBox(); }">
+                <img src="images/find_black.png" height="15" width="15" style="filter: invert(var(--image-invert));" />
+            </button>
         </div>
     </div>
 
@@ -834,11 +839,6 @@
         </div>
     </div>
 
-    <!-- Quick Filter -->
-    <div id="search-container">
-        <input type="text" id="filter-input" placeholder="🔍 Search help topics (e.g., store, stash, branch, ci, history, ssh)..." oninput="filterHelpTopics(this.value)">
-    </div>
-
     <!-- 2-Panel Layout -->
     <div id="help-layout">
         <!-- Sidebar Navigation -->
@@ -954,6 +954,9 @@
 
         <!-- Main Content Area -->
         <main id="help-content">
+            <button id="about-find-btn" title="Find in page (Cmd+F / Ctrl+F)" style="position: sticky; top: -11px; float: right; margin-right: -12px; z-index: 20; background: var(--body-background); border: 1px solid var(--help-card-border); border-radius: 6px; padding: 4px 6px; cursor: pointer; display: flex; align-items: center; box-shadow: 0 2px 6px rgba(0,0,0,0.12);" onclick="if(typeof findInNw !== 'undefined' && findInNw.showSearchBox){ findInNw.showSearchBox(); }">
+                <img src="images/find_black.png" height="15" width="15" style="filter: invert(var(--image-invert));" />
+            </button>
 
             <!-- SECTION: INTRO -->
             <section id="section-intro" class="content-section">
@@ -1597,5 +1600,15 @@
             }
         });
     </script>
+<script src="node_modules/findinnw/dist/find-in-nw.js"></script>
+<script src="extend_find-in-nw.js"></script>
+<script>
+    if (typeof findInNw !== 'undefined' && findInNw.initialize) {
+        findInNw.initialize();
+    }
+    if (typeof extendFindInNw === 'function') {
+        extendFindInNw();
+    }
+</script>
 </body>
 </html>

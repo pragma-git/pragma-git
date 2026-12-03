@@ -31,8 +31,217 @@
         }
 </style>
 
- 
-<h2 class="instructHeader">Overview</h2>
+<link rel="stylesheet" type="text/css" href="help_common.css" />
+<style>
+  .settings-help-shell {
+    --help-sidebar-bg: rgba(0, 0, 0, 0.03);
+    --help-sidebar-border: rgba(0, 0, 0, 0.12);
+    --help-card-bg: rgba(255, 255, 255, 0.65);
+    --help-card-border: rgba(0, 0, 0, 0.09);
+    display: flex;
+    flex-direction: column;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 13px;
+    color: var(--body-text);
+  }
+  body.dark .settings-help-shell {
+    --help-sidebar-bg: rgba(255, 255, 255, 0.04);
+    --help-sidebar-border: rgba(255, 255, 255, 0.12);
+    --help-card-bg: rgba(255, 255, 255, 0.05);
+    --help-card-border: rgba(255, 255, 255, 0.12);
+  }
+  #settings-search-bar {
+    padding: 8px 12px;
+    background: var(--help-sidebar-bg);
+    border-bottom: 1px solid var(--help-sidebar-border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  #settings-filter-input {
+    flex: 1;
+    padding: 6px 10px;
+    font-size: 12px;
+    border-radius: 6px;
+    border: 1px solid var(--help-sidebar-border);
+    background: var(--input-background);
+    color: var(--text);
+    outline: none;
+  }
+  #settings-filter-input:focus {
+    border-color: var(--header-color);
+  }
+  #settings-help-layout {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: stretch !important;
+    height: calc(100vh - 105px);
+    min-height: 300px;
+  }
+  #settings-help-sidebar {
+    display: block !important;
+    width: 210px !important;
+    min-width: 210px !important;
+    border: 1px solid var(--help-sidebar-border);
+    border-radius: 8px;
+    margin: 8px 0 8px 4px;
+    background: var(--help-sidebar-bg);
+    overflow-y: auto;
+    flex-shrink: 0 !important;
+    padding: 8px 0;
+  }
+  .settings-nav-group {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    padding: 10px 14px 4px 14px;
+    color: var(--header-color);
+  }
+  .settings-nav-item {
+    display: block;
+    padding: 6px 14px;
+    color: var(--body-text);
+    text-decoration: none;
+    cursor: pointer;
+    font-size: 12.5px;
+    border-left: 3px solid transparent;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .settings-nav-item:hover {
+    background: var(--help-card-bg);
+  }
+  .settings-nav-item.settings-nav-subitem {
+    padding-left: 26px;
+    font-size: 12px;
+  }
+  .settings-nav-item.active {
+    background: var(--help-card-bg);
+    border-left-color: var(--header-color);
+    color: var(--header-color);
+    font-weight: 600;
+  }
+  #settings-help-content {
+    flex: 1 !important;
+    min-width: 0 !important;
+    overflow-y: auto;
+    margin: 8px 0;
+    padding: 0 16px;
+  }
+  #settings-help-content .help-doc {
+    padding: 0;
+  }
+  
+  .help-doc .help-subcard {
+    background: rgba(0, 0, 0, 0.025);
+    border: 1px solid var(--help-card-border);
+    border-radius: 6px;
+    padding: 12px 16px;
+    margin: 12px 18px 0 8px;
+  }
+  body.dark .help-doc .help-subcard {
+    background: rgba(255, 255, 255, 0.053);
+  }
+  .help-doc .help-subcard h3 {
+    margin: 0 0 8px 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--header-color);
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--help-card-border);
+  }
+  .help-doc .help-col-card {
+    background: rgba(0, 0, 0, 0.045);
+    border: 1px solid var(--help-card-border);
+    border-radius: 5px;
+    padding: 10px 14px;
+    margin: 10px 14px 0 8px;
+  }
+  body.dark .help-doc .help-col-card {
+    background: rgba(255, 255, 255, 0.057);
+  }
+
+  #settings-help-content .help-doc dl {
+    display: block !important;
+    margin: 4px 0;
+  }
+  #settings-help-content .help-doc dt {
+    margin-bottom: 1px;
+  }
+  #settings-help-content .help-doc dd {
+    margin-bottom: 2px;
+  }
+  #settings-help-content .help-doc dl > br,
+  #settings-help-content .help-doc dt + br,
+  #settings-help-content .help-doc dd + br,
+  #settings-help-content .help-doc br + br {
+    display: none;
+  }
+  .help-doc .help-subcard textarea,
+  .help-doc .help-subcard input[type="text"],
+  .help-doc .help-col-card textarea,
+  .help-doc .help-col-card input[type="text"] {
+    background: var(--input-background);
+    color: var(--text);
+    border: 1px solid var(--help-card-border);
+    border-radius: 4px;
+    margin: 6px 0;
+    padding: 2px 6px;
+    height: 1.5em;
+    line-height: 1.5em;
+    overflow: hidden;
+    resize: none;
+    opacity: 0.85;
+  }
+  body.dark .help-doc .help-subcard textarea,
+  body.dark .help-doc .help-subcard input[type="text"],
+  body.dark .help-doc .help-col-card textarea,
+  body.dark .help-doc .help-col-card input[type="text"] {
+    background: rgba(255, 255, 255, 0.12);
+    opacity: 1;
+  }
+  .help-doc .help-subcard code,
+  .help-doc .help-col-card code {
+    background: rgba(0, 0, 0, 0.08);
+  }
+  body.dark .help-doc .help-subcard code,
+  body.dark .help-doc .help-col-card code {
+    background: rgba(255, 255, 255, 0.14);
+  }
+  .help-doc #local_clone,
+  .help-doc #server_clone,
+  .help-doc #local,
+  .help-doc #server,
+  .help-doc .normal-text {
+    background: transparent !important;
+  }
+</style>
+
+
+<div class="settings-help-shell">
+  <div id="settings-help-layout" style="display: flex; flex-direction: row; align-items: stretch; height: calc(100vh - 105px); min-height: 300px;">
+    <div id="settings-help-sidebar">
+      <a class="settings-nav-group" style="display:block; text-decoration:none; cursor:pointer;" href="#OverviewSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); var t=document.getElementById('OverviewSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Overview</a>
+
+      <a class="settings-nav-group" style="display:block; text-decoration:none; cursor:pointer;" href="#RepositoryTab" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); var t=document.getElementById('RepositoryTab'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Repository</a>
+      <a class="settings-nav-item" href="#RepositoryTableSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('RepositoryTableSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">The "Repository table"</a>
+      <a class="settings-nav-item" href="#RepositoryToolsSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('RepositoryToolsSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">The Repository Tools</a>
+      <a class="settings-nav-item settings-nav-subitem" href="#thisRepoSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('thisRepoSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Tools: Software (this repo)</a>
+      <a class="settings-nav-item settings-nav-subitem" href="#gitIgnoreSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('gitIgnoreSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Tools: Ignore</a>
+      <a class="settings-nav-item settings-nav-subitem" href="#cloneSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('cloneSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Tools: Clone</a>
+      <a class="settings-nav-item settings-nav-subitem" href="#addSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('addSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Tools: Add Repo</a>
+      <a class="settings-nav-item settings-nav-subitem" href="#remoteSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('remoteSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Tools: Remote</a>
+      <a class="settings-nav-item" href="#AboutRemoteRepos" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('AboutRemoteRepos'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">About Remote Repos</a>
+
+      <a class="settings-nav-group" style="display:block; text-decoration:none; cursor:pointer;" href="#BranchTab" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); var t=document.getElementById('BranchTab'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Branch</a>
+      <a class="settings-nav-group" style="display:block; text-decoration:none; cursor:pointer;" href="#SoftwareTab" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); var t=document.getElementById('SoftwareTab'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Software</a>
+      <a class="settings-nav-group" style="display:block; text-decoration:none; cursor:pointer;" href="#SystemInfoTab" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); var t=document.getElementById('SystemInfoTab'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">System Info</a>
+    </div>
+    <div id="settings-help-content">
+      <div class="help-doc">
+<div class="help-card">
+<h2 class="instructHeader" id="OverviewSection">Overview</h2>
    
     <p>The settings are displayed in the following four tabs :
         <ul>
@@ -43,21 +252,20 @@
         </ul>     
     </p>
 
-<hr>   
+   
 
-<!--------------------------------------------------------------------------------------------> 
+<!-------------------------------------------------------------------------------------------->
+</div>
 
-            <h2 class="instructHeader" id="RepositoryTab">Repository tab</h2>
-            
-            <div class="wrapper">
-                <div class="buttonWrapper">                      
-                      <button class="tab-button active" style="border-top-left-radius: 10px;" data-id="foldableDiv1" onClick="window.location.href='#RepositoryTab' ">Repository</button>
-                      <button class="tab-button" data-id="foldableDiv4" onClick="window.location.href='#BranchTab' ">Branch</button>
-                      <button class="tab-button" data-id="foldableDiv2" onClick="window.location.href='#SoftwareTab' ">Software</button>
-                      <button class="tab-button" style="border-top-right-radius: 10px;" data-id="foldableDiv3" onClick="window.location.href='#SystemInfoTab' ">System Info</button>
-                      <div class="tab-click-text"> (click on tab)</div>  
-                </div>
-            </div>  
+<div class="help-card">
+
+<h2 class="instructHeader" id="RepositoryTab">Repository tab</h2>
+<div class="buttonWrapper" style="margin: 6px 0 10px 0;">
+    <button class="tab-button active" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('RepositoryTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Repository</button>
+    <button class="tab-button" onclick="var el=document.getElementById('BranchTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Branch</button>
+    <button class="tab-button" onclick="var el=document.getElementById('SoftwareTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software</button>
+    <button class="tab-button" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('SystemInfoTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">System Info</button>
+</div>
 <!-------------------------------------------------------------------------------------------->  
 
     <p>The repository settings have two parts : 
@@ -69,10 +277,12 @@
                  
     <!-------------------------------------------------------------------------------------------->     
 
-    <h3>The "Repository table"</h3> 
+    <div class="help-subcard">
+    <h3 id="RepositoryTableSection">The "Repository table"</h3> 
     
         <p>The rows show the settings for the repositories you have defined so far. </p>
         
+        <div class="help-col-card">
         <p><b>The first column</b> "Project folder" shows the path to your active repositories, either on your local PC or on an SSH server (marked with a <span class="ssh">[ssh]</span> badge).
         Hovering over the folder name expands it to display the full path. The radio-button selects the active repository. 
         In the <a href="#BranchTab">"Branch" tab</a>  the branches in the selected repository are listed.</p>
@@ -89,7 +299,9 @@
         </p>
         
         <p><b>Fixing broken SSH connections:</b> When an SSH repository fails authentication (such as <span style="color: #e67e22; font-weight: bold;">(key rejected)</span>), a <button>Fix</button> button appears next to the failure reason. Clicking <button>Fix</button> opens the <b>SSH Connection Configuration</b> dialog, where you can select an existing SSH key, generate a new ED25519 key pair, deploy your public key to the server, and click <button>Save &amp; Close</button> to immediately re-verify and restore access to the repository.</p>
-        
+        </div>
+
+        <div class="help-col-card">
         <p><b>The second column</b> "Group" allows you to categorize repositories into named groups (e.g. by project, client, or team).
             <ul>
                 <li><b>Assigning or editing a group:</b> Hovering over or clicking a repository's group cell reveals a text input field and a dropdown selector. You can type a new group name (press <kbd>Enter</kbd> to confirm or <kbd>Esc</kbd> to cancel) or pick an existing group from the dropdown list. To remove a repository from a group, select <b>None (Remove from group)</b> from the dropdown or clear the input text.</li>
@@ -99,40 +311,52 @@
                 <li><b>Main menu integration:</b> Defined groups also organize the main window repository dropdown menu into dedicated submenus for each group, alongside <b>Recent</b>, <b>Ungrouped</b>, and <b>All</b>.</li>
             </ul>
         </p>
+        </div>
 
+        <div class="help-col-card">
         <p><b>The third column</b> "Web" displays the Git provider icon (such as GitHub, GitLab, Bitbucket, Gitea, etc.) for repositories with a remote URL. Clicking the icon opens the repository directly in your default web browser.</p>
+        </div>
 
+        <div class="help-col-card">
         <p><b>The fourth column</b> "Remote repository" shows the address of a connected remote repository ("origin"). If this is not defined, you are working with a purely local repository.
         If defined, the connection status is shown with <span style="color: var(--red-text)">red color if login fails</span>, or with <span style="color: var(--green-text)">green color if login works</span>.</p>
+        </div>
 
+        <div class="help-col-card">
         <p><b>The fifth column</b> has the <button>Set</button> button. 
         The function of this button is to store an edited remote address and update the connection status.</p>
+        </div>
 
+        <div class="help-col-card">
         <p><b>The sixth column</b> has the <button>Forget</button> button, which removes the selected repository from Pragma-git's list. 
         The files remain completely intact both locally and on the server/remote, and the repository can be re-added at any time by dropping the folder onto the main window or via the <button id="addTab" class="tab-button-small active" data-id="addDiv">Add Repo</button> tab. 
         </p>
-        <hr>
+        </div>
+    </div>
+        
         
    
 
-    <!--------------------------------------------------------------------------------------------> 
-    <h2>The Repository Tools tabs</h2>  
+    <!-------------------------------------------------------------------------------------------->
+
+
+
+<div class="help-subcard">
+<h3 id="RepositoryToolsSection">The Repository Tools</h3>
+<p>Different tools can be used to work on repositories. They are selected from the tool tabs.</p>
+<div class="help-col-card">
+
+<h3 id="thisRepoSection">Tools: Software (this repo)</h3>
+<div class="buttonWrapper" style="margin: 6px 0 10px 0;">
+    <button class="tab-button-small active" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('thisRepoSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software (this repo)</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('cloneSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Clone</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('addSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Add Repo</button>
+    <button class="tab-button-small" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('remoteSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Remote</button>
+</div>  
      
     <div class="indent" id ="softwareSection">
-
-        <p>Different tools can be used to work on repositories. They are selected from the tool tabs.</p>
-        <br>
-            
-           
-        <div class="toolWrapper" > 
-                <div class="buttonWrapper">
-                      <button id="cloneTab" class="tab-button-small active" style="border-top-left-radius: 10px;" data-id="thisRepoDiv" onclick="window.location.href='#softwareSection'" >Software (this repo)</button>  
-                      <button id="gitignoreTab" class="tab-button-small" data-id="gitIgnoreDiv" onclick="window.location.href='#gitIgnoreSection'" >Ignore</button>
-                      <button id="cloneTab" class="tab-button-small" data-id="cloneDiv" onclick="window.location.href='#cloneSection'" >Clone</button>
-                      <button id="addTab" class="tab-button-small" data-id="addDiv" onclick="window.location.href='#addSection'" >Add Repo</button>
-                      <button id="gitHubTab" class="tab-button-small" style="border-top-right-radius: 10px;" data-id="gitHubDiv" onclick="window.location.href='#remoteSection'" >Remote</button>
-                      <div class="tab-click-text"> (click on tab)</div>  
-                </div>
+        <div ></div>
         </div>
         
                 
@@ -192,18 +416,19 @@
         
         
         <br>
-        
-        
-       <div class="toolWrapper" id="gitIgnoreSection"> 
-                <div class="buttonWrapper">
-                      <button id="cloneTab" class="tab-button-small" style="border-top-left-radius: 10px;" data-id="thisRepoDiv" onclick="window.location.href='#softwareSection'" >Software (this repo)</button>  
-                      <button id="gitignoreTab" class="tab-button-small active" data-id="gitIgnoreDiv" onclick="window.location.href='#gitIgnoreSection'" >Ignore</button>
-                      <button id="cloneTab" class="tab-button-small" data-id="cloneDiv" onclick="window.location.href='#cloneSection'" >Clone</button>
-                      <button id="addTab" class="tab-button-small" data-id="addDiv" onclick="window.location.href='#addSection'" >Add Repo</button>
-                      <button id="gitHubTab" class="tab-button-small" style="border-top-right-radius: 10px;" data-id="gitHubDiv" onclick="window.location.href='#remoteSection'" >Remote</button>
-                      <div class="tab-click-text"> (click on tab)</div>  
-                </div>
-        </div>
+
+</div>
+<div class="help-col-card">
+
+<div id="gitIgnoreSection"></div>
+<h3>Tools: Ignore</h3>
+<div class="buttonWrapper" style="margin: 6px 0 10px 0;">
+    <button class="tab-button-small" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('thisRepoSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software (this repo)</button>
+    <button class="tab-button-small active" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('cloneSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Clone</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('addSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Add Repo</button>
+    <button class="tab-button-small" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('remoteSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Remote</button>
+</div>
     
         
         <dt><h4>Ignore </h4></dt> 
@@ -219,17 +444,23 @@
         
             <br>
             <br>
-    
-            <div class="toolWrapper" id="cloneSection"> 
-                <div class="buttonWrapper">
-                      <button id="cloneTab" class="tab-button-small" style="border-top-left-radius: 10px;" data-id="thisRepoDiv" onclick="window.location.href='#softwareSection'" >Software (this repo)</button>  
-                      <button id="gitignoreTab" class="tab-button-small" data-id="gitIgnoreDiv" onclick="window.location.href='#gitIgnoreSection'" >Ignore</button>
-                      <button id="cloneTab" class="tab-button-small active" data-id="cloneDiv" onclick="window.location.href='#cloneSection'" >Clone</button>
-                      <button id="addTab" class="tab-button-small" data-id="addDiv" onclick="window.location.href='#addSection'" >Add Repo</button>
-                      <button id="gitHubTab" class="tab-button-small" style="border-top-right-radius: 10px;" data-id="gitHubDiv" onclick="window.location.href='#remoteSection'" >Remote</button>
-                      <div class="tab-click-text"> (click on tab)</div>  
-                </div>
-            </div>
+
+
+
+
+</div>
+
+<div class="help-col-card">
+
+<div id="cloneSection"></div>
+<h3>Tools: Clone</h3>
+<div class="buttonWrapper" style="margin: 6px 0 10px 0;">
+    <button class="tab-button-small" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('thisRepoSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software (this repo)</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
+    <button class="tab-button-small active" onclick="var el=document.getElementById('cloneSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Clone</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('addSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Add Repo</button>
+    <button class="tab-button-small" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('remoteSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Remote</button>
+</div>
                          
     
             <p>Instead of starting with an empty folder, you may copy from an existing remote repository (this process is called cloning). Pragma-git supports cloning both to a <b>local folder</b> on your computer and to a <b>server folder</b> over SSH.</p>
@@ -414,18 +645,24 @@
      
             
                 <br>
-                <br>           
-        
-        <div class="toolWrapper"  id="addSection"> 
-                <div class="buttonWrapper">
-                      <button id="cloneTab" class="tab-button-small" style="border-top-left-radius: 10px;" data-id="thisRepoDiv" onclick="window.location.href='#softwareSection'" >Software (this repo)</button>  
-                      <button id="gitignoreTab" class="tab-button-small" data-id="gitIgnoreDiv" onclick="window.location.href='#gitIgnoreSection'" >Ignore</button>
-                      <button id="cloneTab" class="tab-button-small" data-id="cloneDiv" onclick="window.location.href='#cloneSection'" >Clone</button>
-                      <button id="addTab" class="tab-button-small active" data-id="addDiv" onclick="window.location.href='#addSection'" >Add Repo</button>
-                      <button id="gitHubTab" class="tab-button-small" style="border-top-right-radius: 10px;" data-id="gitHubDiv" onclick="window.location.href='#remoteSection'" >Remote</button>
-                      <div class="tab-click-text"> (click on tab)</div>  
-                </div>
-        </div>
+                <br>
+
+
+
+
+</div>
+
+<div class="help-col-card">
+
+<div id="addSection"></div>
+<h3>Tools: Add Repo</h3>
+<div class="buttonWrapper" style="margin: 6px 0 10px 0;">
+    <button class="tab-button-small" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('thisRepoSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software (this repo)</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('cloneSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Clone</button>
+    <button class="tab-button-small active" onclick="var el=document.getElementById('addSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Add Repo</button>
+    <button class="tab-button-small" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('remoteSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Remote</button>
+</div>
         
             <p>Pragma-git allows you to add an existing repository or initialize a new Git repository, either from a <b>local folder</b> on your computer or from a <b>server folder</b> over SSH.</p>
          
@@ -562,18 +799,24 @@
                 </ol>   
             </dd>
             <br>
-            <br>                   
-            
-            <div class="toolWrapper" id="remoteSection"> 
-                <div class="buttonWrapper">
-                      <button id="cloneTab" class="tab-button-small" style="border-top-left-radius: 10px;" data-id="thisRepoDiv" onclick="window.location.href='#softwareSection'" >Software (this repo)</button>  
-                      <button id="gitignoreTab" class="tab-button-small" data-id="gitIgnoreDiv" onclick="window.location.href='#gitIgnoreSection'" >Ignore</button>
-                      <button id="cloneTab" class="tab-button-small" data-id="cloneDiv" onclick="window.location.href='#cloneSection'" >Clone</button>
-                      <button id="addTab" class="tab-button-small" data-id="addDiv" onclick="window.location.href='#addSection'" >Add Repo</button>
-                      <button id="gitHubTab" class="tab-button-small active" style="border-top-right-radius: 10px;" data-id="gitHubDiv" onclick="window.location.href='#remoteSection'" >Remote</button>
-                      <div class="tab-click-text"> (click on tab)</div>  
-                </div>
-            </div>
+            <br>
+
+
+
+
+</div>
+
+<div class="help-col-card">
+
+<div id="remoteSection"></div>
+<h3>Tools: Remote</h3>
+<div class="buttonWrapper" style="margin: 6px 0 10px 0;">
+    <button class="tab-button-small" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('thisRepoSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software (this repo)</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('cloneSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Clone</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('addSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Add Repo</button>
+    <button class="tab-button-small active" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('remoteSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Remote</button>
+</div>
         
         
         
@@ -787,10 +1030,18 @@
             </dd>    
             
          
-        <hr>  
+          
     
-        <!--------------------------------------------------------------------------------------------> 
-        <h2>Some words about remote repositories</h2>  
+        <!-------------------------------------------------------------------------------------------->
+
+
+
+
+</div>
+
+<div class="help-col-card">
+
+<h2 id="AboutRemoteRepos">Some words about remote repositories</h2>  
         
         It is already described, above, how you link your project to a remote repository; and also how you clone a remote repository to your local computer.
         This section describes how to set up user-names and passwords for remote repositories.
@@ -855,21 +1106,24 @@
                       
 
     </div> 
-    <hr>              
-<!--------------------------------------------------------------------------------------------> 
+                  
+<!-------------------------------------------------------------------------------------------->
 
-            <h2 class="instructHeader" id="BranchTab">Branch tab</h2>
-            
-            
-            <div class="wrapper">
-                <div class="buttonWrapper">                      
-                      <button class="tab-button" style="border-top-left-radius: 10px;" data-id="foldableDiv1" onClick="window.location.href='#RepositoryTab' ">Repository</button>
-                      <button class="tab-button active " data-id="foldableDiv4" onClick="window.location.href='#BranchTab' ">Branch</button>
-                      <button class="tab-button" data-id="foldableDiv2" onClick="window.location.href='#SoftwareTab' ">Software</button>
-                      <button class="tab-button" style="border-top-right-radius: 10px;" data-id="foldableDiv3" onClick="window.location.href='#SystemInfoTab' ">System Info</button>
-                      <div class="tab-click-text"> (click on tab)</div>  
-                </div>
-            </div>    
+
+
+
+
+</div>
+</div>
+
+<div class="help-card">
+<h2 class="instructHeader" id="BranchTab">Branch tab</h2>
+<div class="buttonWrapper" style="margin: 6px 0 10px 0;">
+    <button class="tab-button" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('RepositoryTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Repository</button>
+    <button class="tab-button active" onclick="var el=document.getElementById('BranchTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Branch</button>
+    <button class="tab-button" onclick="var el=document.getElementById('SoftwareTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software</button>
+    <button class="tab-button" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('SystemInfoTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">System Info</button>
+</div>    
 <!-------------------------------------------------------------------------------------------->  
 
     
@@ -887,20 +1141,20 @@
         The branch name cannot contain all characters, so the text field stops you from typing forbidden characters </p>
         
     
-    <hr>               
-<!--------------------------------------------------------------------------------------------> 
+                   
+<!-------------------------------------------------------------------------------------------->
 
+
+</div>
+
+<div class="help-card">
 <h2 class="instructHeader" id="SoftwareTab">Software settings tab</h2>
-
-            <div class="wrapper">
-                <div class="buttonWrapper">                      
-                      <button class="tab-button" style="border-top-left-radius: 10px;" data-id="foldableDiv1" onClick="window.location.href='#RepositoryTab' ">Repository</button>
-                      <button class="tab-button" data-id="foldableDiv4" onClick="window.location.href='#BranchTab' ">Branch</button>
-                      <button class="tab-button active" data-id="foldableDiv2" onClick="window.location.href='#SoftwareTab' ">Software</button>
-                      <button class="tab-button" style="border-top-right-radius: 10px;" data-id="foldableDiv3" onClick="window.location.href='#SystemInfoTab' ">System Info</button>
-                      <div class="tab-click-text"> (click on tab)</div>  
-                </div>
-            </div>   
+<div class="buttonWrapper" style="margin: 6px 0 10px 0;">
+    <button class="tab-button" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('RepositoryTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Repository</button>
+    <button class="tab-button" onclick="var el=document.getElementById('BranchTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Branch</button>
+    <button class="tab-button active" onclick="var el=document.getElementById('SoftwareTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software</button>
+    <button class="tab-button" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('SystemInfoTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">System Info</button>
+</div>   
 <!--------------------------------------------------------------------------------------------> 
     <p>The software settings are grouped as follow : 
         <dl>
@@ -1031,23 +1285,21 @@
     </p>
        
     
-    <hr>  
+      
               
-<!--------------------------------------------------------------------------------------------> 
+<!-------------------------------------------------------------------------------------------->
 
-            <h2 id="SystemInfoTab" class="instructHeader">System Info tab</h2>
-            
-            
 
-            <div class="wrapper">
-                <div class="buttonWrapper">                      
-                      <button class="tab-button" style="border-top-left-radius: 10px;" data-id="foldableDiv1" onClick="window.location.href='#RepositoryTab' ">Repository</button>
-                      <button class="tab-button" data-id="foldableDiv4" onClick="window.location.href='#BranchTab' ">Branch</button>
-                      <button class="tab-button" data-id="foldableDiv2" onClick="window.location.href='#SoftwareTab' ">Software</button>
-                      <button class="tab-button active" style="border-top-right-radius: 10px;" data-id="foldableDiv3" onClick="window.location.href='#SystemInfoTab' ">System Info</button>
-                      <div class="tab-click-text"> (click on tab)</div>  
-                </div>
-            </div>   
+</div>
+
+<div class="help-card">
+<h2 id="SystemInfoTab" class="instructHeader">System Info tab</h2>
+<div class="buttonWrapper" style="margin: 6px 0 10px 0;">
+    <button class="tab-button" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('RepositoryTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Repository</button>
+    <button class="tab-button" onclick="var el=document.getElementById('BranchTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Branch</button>
+    <button class="tab-button" onclick="var el=document.getElementById('SoftwareTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software</button>
+    <button class="tab-button active" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('SystemInfoTab'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">System Info</button>
+</div>   
 <!-------------------------------------------------------------------------------------------->  
     <p>This tab displays technical details useful for troubleshooting, support, and inspecting active configurations.</p>
     
@@ -1095,3 +1347,45 @@
 
     <br>
 
+      
+      
+    
+  
+
+
+<script>
+(function () {
+  var sidebar = document.getElementById("settings-help-sidebar");
+  var content = document.getElementById("settings-help-content");
+  var filterInput = document.getElementById("settings-filter-input");
+  if (!sidebar || !content) return;
+
+  sidebar.addEventListener("click", function (e) {
+    var item = e.target.closest(".settings-nav-item");
+    if (!item) return;
+    e.preventDefault();
+    var targetId = item.getAttribute("data-target");
+    var targetEl = document.getElementById(targetId);
+    sidebar.querySelectorAll(".settings-nav-item").forEach(function (el) {
+      el.classList.remove("active");
+    });
+    item.classList.add("active");
+    if (targetEl) {
+      targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  });
+
+  if (filterInput) {
+    filterInput.addEventListener("input", function () {
+      var q = filterInput.value.trim().toLowerCase();
+      content.querySelectorAll(".help-card").forEach(function (card) {
+        if (!q || card.textContent.toLowerCase().indexOf(q) !== -1) {
+          card.style.display = "";
+        } else {
+          card.style.display = "none";
+        }
+      });
+    });
+  }
+})();
+</script>

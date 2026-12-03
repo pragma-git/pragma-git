@@ -1,135 +1,190 @@
- 
+<style>
+    .help-doc {
+        --help-card-bg: rgba(255, 255, 255, 0.65);
+        --help-card-border: rgba(0, 0, 0, 0.09);
+        --help-code-bg: rgba(0, 0, 0, 0.06);
+        --help-kbd-bg: rgba(0, 0, 0, 0.05);
+        --help-kbd-border: rgba(0, 0, 0, 0.2);
 
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        font-size: 13px;
+        line-height: 1.55;
+        color: var(--body-text);
+        margin: 0;
+        padding: 8px 4px 16px 4px;
+    }
 
-  <h4>What are Notes?</h4>       
-    <p>
-    The idea with the Notes is to have one handy place to keep track of ideas, todo lists, etc. 
-    </p> 
-         
-    <p>
-    There is one Notes sheet per repository (same Notes for all branches) 
-    </p>  
- 
-<br>
- <h4>Saving</h4>       
-    <p>
-    There is no manual save. Notes are auto-saved regularly, and are also saved when window is closed. 
-    </p>  
+    body.dark .help-doc {
+        --help-card-bg: rgba(255, 255, 255, 0.05);
+        --help-card-border: rgba(255, 255, 255, 0.12);
+        --help-code-bg: rgba(255, 255, 255, 0.08);
+        --help-kbd-bg: rgba(255, 255, 255, 0.08);
+        --help-kbd-border: rgba(255, 255, 255, 0.22);
+    }
 
-  
-    <p>
-    The Notes sheet is saved in the pragma-git settings folder, on the local computer. 
-    The location of the settings folder for this computer can be found from the section System Info, in the Settings ( <img style='vertical-align:middle;' src="../images/settings_black.png"  height="14" width="14"> )
-    The file name will be the same as for the repository folder (but with an extension of <code>.md</code>), so if that folder is renamed also the notes file has to be renamed.
-    </p>  
+    .help-doc .help-card {
+        background: var(--help-card-bg);
+        border: 1px solid var(--help-card-border);
+        border-radius: 8px;
+        padding: 14px 18px;
+        margin-bottom: 12px;
+    }
 
- 
-<br>   
- <h4>WYSIWYG or Markdown</h4>  
+    .help-doc h4 {
+        margin: 0 0 8px 0;
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--header-color);
+        padding-bottom: 5px;
+        border-bottom: 1px solid var(--help-card-border);
+    }
 
-    <p>
-    With <b>WYSIWYG</b> button enabled - the editor works in a visual mode, hiding the markdown notation. 
-    </p> 
+    .help-doc p {
+        margin: 0 0 8px 0;
+    }
 
-    <p>
-    With <b>Markdown</b> button enabled - the editing is performed in markdown notation in the left window pane. A visual non-editable preview is shown in the right pane. 
-    </p> 
-     
-    <p>
-    Notes are saved in markdown notation. 
-    </p>  
+    .help-doc p:last-child {
+        margin-bottom: 0;
+    }
 
-<br>
- <h4>Toolbar</h4>       
-    <p>
-    There are a number of self-explanatory buttons at the toolbar.  Hovering over a button gives a brief explanation.  
-    These buttons are used to insert and format elements, and work both in visual and markdown mode. 
-    </p>  
+    .help-doc ul {
+        margin: 6px 0 4px 0;
+        padding-left: 20px;
+    }
 
-    
-    <p>
-    There is also a search function ( <img style='vertical-align:middle;' src="../images/find_black.png"  height="14" width="14"> )
-    and a way to go back to earlier saved versions  ( <img style='vertical-align:middle;' src="../images/history_black.png"  height="14" width="14"> )
-    </p>  
+    .help-doc li {
+        margin-bottom: 5px;
+    }
 
-<br>
- <h4>Tricks for list items and check boxes</h4> 
-    <p>
-        Check boxes, point lists or numbered lists are all lists, which behave similarly. 
-    </p>  
-    
-    <ul>
-        <li>
-            Pressing [Enter] creates a new section.
-        </li>
-        <li>
-            A new line can be forced <u>within</u> a list item by pressing [Shift]+[Enter].
-        </li>
-        <li>
-            Empty lines within a list item are automatically removed.  Adding a period (".") is a workaround to keep a line without text
-        </li>
-    </ul>
-        
-    </p> 
-    
-    
-    
- 
-<br>
-<h4>Get back old version of Notes</h4>  
-    <p>
-    Notes are also saved incrementally with a time stamp. Saving happens when the Notes window is closed. 
-    This is achieved by letting the settings folder be its own local git repository.
-    </p>
-    
-    
-    <p>
-    To find an older version of a file click the <img style='vertical-align:middle;' src="../images/history_black.png"  height="14" width="14"> 
-    icon, and a navigation menu for old versions appears :   
+    .help-doc li:last-child {
+        margin-bottom: 0;
+    }
 
-    </p>
-    
-    <style>
-        .myButton {
-            margin: 10px;
-            font-size: 13px;
-            border: 1px solid #dadde6;
-            padding: 5px;
-        }
-        
-        .notes-popup-text {
-            color: var(--notes-popup-text);
-            font-weight: 600;
-        }
-        
-        .toastui-editor-popup-body {
-            background-color: white;
-            width: fit-content;
-            padding: 10px;
-            text-align: center;
-        }
-    </style>
+    .help-doc code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: var(--help-code-bg);
+    }
 
-    <div class="toastui-editor-popup-body">
-        <div aria-label="Previous versions of this file">
-    
-            <div class="toastui-editor-button-container" style="text-align: center; margin: 0px">
-                <span class="notes-popup-text">Version: </span><br>
-                <button id="forward" class="myButton" onClick="newerVersion();">Newer</button><br>
-                <button id="back" class="myButton" onClick="olderVersion();">Older</button><br>
-                
-                <div id="info" class="notes-popup-text" style="text-align: center;" > newest <br> </div><br>
-                
-                <button id="original" class="myButton" onClick="resetHistory();">Original</button>
+    .help-doc kbd {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11.5px;
+        padding: 1px 6px;
+        border-radius: 4px;
+        background: var(--help-kbd-bg);
+        border: 1px solid var(--help-kbd-border);
+    }
+
+    .help-doc .inline-icon {
+        vertical-align: middle;
+        margin: 0 2px;
+    }
+
+    .help-doc .myButton {
+        margin: 6px 10px;
+        font-size: 12.5px;
+        border: 1px solid #dadde6;
+        border-radius: 4px;
+        padding: 4px 10px;
+        cursor: pointer;
+    }
+
+    .help-doc .notes-popup-text {
+        color: var(--notes-popup-text);
+        font-weight: 600;
+    }
+
+    .help-doc .toastui-editor-popup-body {
+        background-color: white;
+        width: fit-content;
+        padding: 10px 14px;
+        margin: 10px 0;
+        border-radius: 6px;
+        border: 1px solid var(--help-card-border);
+        text-align: center;
+    }
+</style>
+
+<div class="help-doc">
+    <div class="help-card">
+        <h4>What are Notes?</h4>
+        <p>The idea with Notes is to have one handy place to keep track of ideas, todo lists, etc.</p>
+        <p>There is one Notes sheet per repository (shared across all branches).</p>
+    </div>
+
+    <div class="help-card">
+        <h4>Saving</h4>
+        <p>There is no manual save. Notes are auto-saved regularly, and are also saved when the window is closed.</p>
+        <p>
+            The Notes sheet is saved in the pragma-git settings folder on your local computer.
+            You can find the location of this folder under <b>System Info</b> in Settings
+            (<img class="inline-icon" src="../images/settings_black.png" height="14" width="14">).
+            The file name matches the repository folder name with a <code>.md</code> extension—if you rename the repository folder, rename the notes file to match.
+        </p>
+    </div>
+
+    <div class="help-card">
+        <h4>WYSIWYG or Markdown</h4>
+        <p>With <b>WYSIWYG</b> enabled, the editor works in visual mode, hiding markdown notation.</p>
+        <p>With <b>Markdown</b> enabled, editing is done in markdown notation in the left pane, with a non-editable visual preview in the right pane.</p>
+        <p>Notes are always saved in markdown notation.</p>
+    </div>
+
+    <div class="help-card">
+        <h4>Toolbar</h4>
+        <p>
+            The toolbar provides self-explanatory formatting buttons (hover over any button for a brief explanation).
+            These buttons work in both visual and markdown mode.
+        </p>
+        <p>
+            There is also a search function (<img class="inline-icon" src="../images/find_black.png" height="14" width="14">)
+            and a way to go back to earlier saved versions (<img class="inline-icon" src="../images/history_black.png" height="14" width="14">).
+        </p>
+    </div>
+
+    <div class="help-card">
+        <h4>Tricks for list items and check boxes</h4>
+        <p>Check boxes, bullet lists, and numbered lists all behave similarly:</p>
+        <ul>
+            <li>Pressing <kbd>Enter</kbd> creates a new item.</li>
+            <li>Pressing <kbd>Shift</kbd>+<kbd>Enter</kbd> inserts a new line <u>within</u> a list item.</li>
+            <li>Empty lines within a list item are automatically removed. Adding a period (<code>.</code>) is a workaround to keep a blank line.</li>
+        </ul>
+    </div>
+
+    <div class="help-card">
+        <h4>Get back old version of Notes</h4>
+        <p>
+            Notes are also saved incrementally with a timestamp whenever the Notes window is closed,
+            by keeping the settings folder as its own local git repository.
+        </p>
+        <p>
+            To find an older version of a file, click the
+            <img class="inline-icon" src="../images/history_black.png" height="14" width="14">
+            icon to open the version navigation menu:
+        </p>
+
+        <div class="toastui-editor-popup-body">
+            <div aria-label="Previous versions of this file">
+                <div class="toastui-editor-button-container" style="text-align: center; margin: 0px">
+                    <span class="notes-popup-text">Version: </span><br>
+                    <button id="forward" class="myButton" onClick="newerVersion();">Newer</button><br>
+                    <button id="back" class="myButton" onClick="olderVersion();">Older</button><br>
+                    <div id="info" class="notes-popup-text" style="text-align: center;">newest<br></div><br>
+                    <button id="original" class="myButton" onClick="resetHistory();">Original</button>
+                </div>
             </div>
         </div>
+
+        <p>
+            The menu closes when you click the
+            <img class="inline-icon" src="../images/history_black.png" height="14" width="14">
+            icon again, or click outside the menu.
+        </p>
+        <p>
+            When you close the menu, the text currently shown in the window becomes the active version and overwrites what you had before (the previous state is kept in history).
+        </p>
     </div>
-    
-    <p> The menu is closed by clicking the <img style='vertical-align:middle;' src="../images/history_black.png"  height="14" width="14"> 
-    icon again, or by clicking outside the menu.
-    </p>
-    
-    <p> 
-    When you close the menu the text seen in the window becomes the current, and thus overwrite what you had previously written.
-    The previous state of the window is stored in the history.
-    </p>
+</div>
