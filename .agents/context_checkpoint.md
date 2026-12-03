@@ -19,6 +19,8 @@
 ---
 
 ### 📋 Current Status & Tasks
+* **Chromium Background Networking Disabled**:
+  - Updated `package.json` `chromium-args` with `--disable-background-networking --disable-component-update --disable-sync --metrics-recording-only --no-pings` to prevent NW.js Chromium "call home" traffic.
 * **UI Test & App Pull Robustness Fixes**:
   - Updated `app.js` (`clicked-pull-button`) to `await gitPull()` before refreshing Graph/ChangedList windows, avoiding concurrent git operations on Windows, and updated `push()` to also match `non-fast-forward` rejections so `#forcePushOrPullPushDialog` opens even with `--porcelain` output.
   - Updated `automated-tests/ui/lib/cdp_client.js` (`waitForSelector`, `isVisible`, added `waitForVisible`, and pinned evaluated promises in `eval` on `window.__cdpPendingPromises` to prevent V8/NW.js `Promise was collected` errors) so elements inside closed `<dialog>` elements are not treated as present/clickable.

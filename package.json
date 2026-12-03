@@ -6,7 +6,7 @@
   "main": "app.html",
   "author": "Jan Axelsson",
   "license": "MIT",
-  "chromium-args": "--disable-gpu",
+  "chromium-args": "--disable-gpu --disable-background-networking --disable-component-update --disable-sync --metrics-recording-only --no-pings",
   "window": {
     "show": false,
     "toolbar": false,
