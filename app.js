@@ -866,6 +866,19 @@ async function _callback( name, event){
         // Update remote info immediately
         await gitFetch();  
         
+        // If remote has additional commits beyond the single amended commit, fall back to normal push
+        // so non-fast-forward opens #forcePushOrPullPushDialog instead of silently overwriting remote work.
+        if ( forcePush ) {
+            try {
+                let postFetchStatus = await simpleGitLog( state.repos[state.repoNumber].localFolder ).status();
+                if ( postFetchStatus.behind > 1 ) {
+                    forcePush = false;
+                }
+            } catch (err) {
+                console.log(err);
+            }
+        }
+        
         gitPush( forcePush); 
         break;
       }
@@ -3564,9 +3577,10 @@ async function _update2(){
             console.log(err);
         }
     
-    // Pull button (show if behind remote)
+    // Pull button (show if behind remote, but hide when 1 ahead / 1 behind is just a local amend)
         try{
-            if (status_data.behind > 0){
+            let hidePullForAmend = (status_data.ahead === 1 && status_data.behind === 1 && await isAmendCommit());
+            if (status_data.behind > 0 && !hidePullForAmend){
                 document.getElementById('top-titlebar-pull-icon').style.visibility = 'visible'
             }else{
                 document.getElementById('top-titlebar-pull-icon').style.visibility = 'hidden'

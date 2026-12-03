@@ -25,6 +25,7 @@
   - Updated `package.json` `chromium-args` with `--disable-background-networking --disable-component-update --disable-sync --metrics-recording-only --no-pings` to prevent NW.js Chromium "call home" traffic.
 * **UI Test & App Pull Robustness Fixes**:
   - Updated `app.js` (`clicked-pull-button`) to `await gitPull()` before refreshing Graph/ChangedList windows, avoiding concurrent git operations on Windows, and updated `push()` to also match `non-fast-forward` rejections so `#forcePushOrPullPushDialog` opens even with `--porcelain` output.
+  - Updated `app.js` (`_setMode` and `clicked-push-button`) to hide `#top-titlebar-pull-icon` when `ahead === 1 && behind === 1 && await isAmendCommit()`, and to fall back to normal push (`forcePush = false`) if `postFetchStatus.behind > 1` after `gitFetch()` so `#forcePushOrPullPushDialog` prompts before overwriting new remote commits.
   - Updated `automated-tests/ui/lib/cdp_client.js` (`waitForSelector`, `isVisible`, added `waitForVisible`, and pinned evaluated promises in `eval` on `window.__cdpPendingPromises` to prevent V8/NW.js `Promise was collected` errors) so elements inside closed `<dialog>` elements are not treated as present/clickable.
   - Updated `automated-tests/ui/lib/run_ui_tests.js` so `assert_text` uses `waitForText` (waiting for dialogs/elements to open and populate) and added `wait_for_visible`.
   - Updated `automated-tests/ui/lib/ui_fixtures.js` (`teardown`) to kill the full NW.js process tree on Windows via `taskkill /PID ... /T /F`.
