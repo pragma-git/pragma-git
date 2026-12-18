@@ -96,9 +96,7 @@ body.dark .help-doc {
 .help-doc code {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 12px;
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: var(--help-code-bg);
+    padding: 0 2px;
 }
 
 .help-doc kbd {

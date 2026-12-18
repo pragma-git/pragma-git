@@ -2264,10 +2264,7 @@ async function _callback( name, event){
                     }
 
                     let myEvent = [];
-                    myEvent.selectedRepo = path.basename( localFolder );
-                    if (!myEvent.selectedRepo || myEvent.selectedRepo.trim().length === 0) {
-                        myEvent.selectedRepo = localFolder;
-                    }
+                    myEvent.selectedRepo = getRepoDisplayName(state.repos[i]);
                     myEvent.selectedRepoNumber = i;
                     myEvent.currentRepo = currentRepo;
                     myEvent.groupContext = groupContext;
@@ -2426,8 +2423,8 @@ async function _callback( name, event){
                     let allSubMenu = new gui.Menu();
                     let allIndicesSorted = Array.from({ length: state.repos.length }, (_, k) => k);
                     allIndicesSorted.sort((a, b) => {
-                        let nameA = (path.basename(state.repos[a]?.localFolder || '')).toLowerCase();
-                        let nameB = (path.basename(state.repos[b]?.localFolder || '')).toLowerCase();
+                        let nameA = getRepoDisplayName(state.repos[a]).toLowerCase();
+                        let nameB = getRepoDisplayName(state.repos[b]).toLowerCase();
                         return nameA.localeCompare(nameB);
                     });
 
@@ -2465,7 +2462,7 @@ async function _callback( name, event){
                         let addedFallbackCount = 0;
                         for (let i = 0; i < state.repos.length; i++) {
                             if (!state.repos[i] || !state.repos[i].localFolder) continue;
-                            let name = path.basename(state.repos[i].localFolder) || state.repos[i].localFolder;
+                            let name = getRepoDisplayName(state.repos[i]);
                             let isCurrent = (state.repoNumber === i);
                             fallbackMenu.append(new gui.MenuItem({
                                 label: name,
@@ -3841,7 +3838,7 @@ async function _update2(){
             }
                 
             case 'NO_FILES_TO_COMMIT': {  
-                setTitleBar( 'top-titlebar-repo-text', folder );
+                setTitleBar( 'top-titlebar-repo-text', getRepoDisplayName(state.repos[state.repoNumber]) );
                 setTitleBar( 'top-titlebar-branch-text', '<u>' + currentBranch + '</u>' );
                 setStatusBar( fileStatusString( status_data));
                 
@@ -3867,7 +3864,7 @@ async function _update2(){
             case 'CHANGED_FILES': {  
              
                 try{
-                    setTitleBar( 'top-titlebar-repo-text', folder );
+                    setTitleBar( 'top-titlebar-repo-text', getRepoDisplayName(state.repos[state.repoNumber]) );
                     setTitleBar( 'top-titlebar-branch-text', '<u>' + currentBranch + '</u>' );
                     setStatusBar( fileStatusString( status_data));            
                 }catch(err){
@@ -3881,7 +3878,7 @@ async function _update2(){
             }
                 
             case 'CHANGED_FILES_TEXT_ENTERED': {  
-                setTitleBar( 'top-titlebar-repo-text', folder );
+                setTitleBar( 'top-titlebar-repo-text', getRepoDisplayName(state.repos[state.repoNumber]) );
                 setTitleBar( 'top-titlebar-branch-text', '<u>' + currentBranch + '</u>' );
                 setStatusBar( fileStatusString( status_data));
                 // If not correct mode, fix :
@@ -3908,7 +3905,7 @@ async function _update2(){
                 textOutput.value = localState.historyString;
                 writeTextOutput( textOutput);
             
-                setTitleBar( 'top-titlebar-repo-text', folder );
+                setTitleBar( 'top-titlebar-repo-text', getRepoDisplayName(state.repos[state.repoNumber]) );
                 setTitleBar( 'top-titlebar-branch-text', '<u>' + currentBranch + '</u>' );
                 setStatusBar( fileStatusString( status_data));
                 
@@ -3916,14 +3913,14 @@ async function _update2(){
             }
                 
             case 'SETTINGS': {  
-                setTitleBar( 'top-titlebar-repo-text', folder );
+                setTitleBar( 'top-titlebar-repo-text', getRepoDisplayName(state.repos[state.repoNumber]) );
                 setTitleBar( 'top-titlebar-branch-text', '<u>' + currentBranch + '</u>' );
                 try{
                     setStatusBar( fileStatusString( status_data));
                  }catch(err){
                     await _setMode('UNKNOWN');
                     setStatusBar(' ');
-                    setTitleBar( 'top-titlebar-repo-text', folder );
+                    setTitleBar( 'top-titlebar-repo-text', getRepoDisplayName(state.repos[state.repoNumber]) );
                     setStatusBar( fileStatusString( status_data));
                 }
                 
@@ -3932,7 +3929,7 @@ async function _update2(){
             
                             
             case 'CONFLICT': {  
-                setTitleBar( 'top-titlebar-repo-text', folder );
+                setTitleBar( 'top-titlebar-repo-text', getRepoDisplayName(state.repos[state.repoNumber]) );
                 setTitleBar( 'top-titlebar-branch-text', '<u>' + currentBranch + '</u>' ); 
                 setStatusBar( fileStatusString( status_data)); 
 
@@ -10242,6 +10239,9 @@ function loadSettings(settingsFile){
         // Group name
         repoState.group = setting( repoStateIn.group, '' );
         
+        // Display alias (empty string means use folder basename)
+        repoState.alias = setting( repoStateIn.alias, '' );
+        
         // Last opened date/time
         repoState.lastOpened = setting( repoStateIn.lastOpened, '' );
         
@@ -10271,6 +10271,22 @@ function loadSettings(settingsFile){
 
         return repoState;
     }
+    function getRepoDisplayName(repo) {
+        if (!repo) return '';
+        if (typeof repo.alias === 'string' && repo.alias.trim().length > 0) {
+            return repo.alias.trim();
+        }
+        const localFolder = repo.localFolder || '';
+        return path.basename(localFolder) || localFolder;
+    }
+
+    function refreshRepoDisplayNames() {
+        cachedRepoMenu = null;
+        if (state && state.repoNumber >= 0 && state.repos && state.repos[state.repoNumber]) {
+            setTitleBar('top-titlebar-repo-text', getRepoDisplayName(state.repos[state.repoNumber]));
+        }
+    }
+
     function setting( input, defaultValue){             // Utility function to set a single undefined value to its default
         if (input == undefined){
             return defaultValue

@@ -201,14 +201,6 @@
     background: rgba(255, 255, 255, 0.12);
     opacity: 1;
   }
-  .help-doc .help-subcard code,
-  .help-doc .help-col-card code {
-    background: rgba(0, 0, 0, 0.08);
-  }
-  body.dark .help-doc .help-subcard code,
-  body.dark .help-doc .help-col-card code {
-    background: rgba(255, 255, 255, 0.14);
-  }
   .help-doc #local_clone,
   .help-doc #server_clone,
   .help-doc #local,
@@ -328,9 +320,13 @@
         </div>
 
         <div class="help-col-card">
-        <p><b>The sixth column</b> has the <button>Forget</button> button, which removes the selected repository from Pragma-git's list. 
-        The files remain completely intact both locally and on the server/remote, and the repository can be re-added at any time by dropping the folder onto the main window or via the <button id="addTab" class="tab-button-small active" data-id="addDiv">Add Repo</button> tab. 
-        </p>
+        <p><b>The sixth column (Action)</b> has the <button>&#x22EE;</button> triple-dot menu button with repository actions:</p>
+        <ul>
+            <li><b>Set alias...</b>: Assigns a custom display name (an <b>alias</b>) to the repository. When an alias is set, it is shown instead of the folder name in the main window titlebar and repository menus, and as <code>Alias (FolderName)</code> in the Repository table (hovering still reveals the full path).</li>
+            <li><b>Clear alias</b>: Removes the repository's alias and reverts to displaying the folder name.</li>
+            <li><b>Rename Repo</b>: Renames a local repository's folder on disk and automatically renames its matching note file in <code>.Pragma-git/Notes</code> if one exists.</li>
+            <li><b>Forget Repo</b>: Removes the selected repository from Pragma-git's list. The files remain completely intact both locally and on the server/remote, and the repository can be re-added at any time by dropping the folder onto the main window or via the <button id="addTab" class="tab-button-small active" data-id="addDiv">Add Repo</button> tab.</li>
+        </ul>
         </div>
     </div>
         

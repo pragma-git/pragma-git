@@ -2283,6 +2283,9 @@ async function createHtmlTable(document){
 
 }
 async function generateRepoTable(document, table, data) {
+    document = document || window.document;
+    table = table || document.getElementById("settingsTableBody");
+    data = data || state.repos;
     var index = 0; // Used to create button-IDs
     
     
@@ -2364,8 +2367,23 @@ async function generateRepoTable(document, table, data) {
             label.appendChild(prefixSpan);
                     
             
-            var folderName = document.createTextNode(path.basename(element.localFolder));
-            label.appendChild(folderName);
+            const baseFolderName = path.basename(element.localFolder);
+            const trimmedAlias = (element.alias && element.alias.trim().length > 0) ? element.alias.trim() : '';
+            if (trimmedAlias) {
+                let aliasPrefixSpan = document.createElement('span');
+                aliasPrefixSpan.className = 'repoAliasDisplay';
+                aliasPrefixSpan.textContent = `${trimmedAlias} (`;
+                label.appendChild(aliasPrefixSpan);
+
+                label.appendChild(document.createTextNode(baseFolderName));
+
+                let aliasSuffixSpan = document.createElement('span');
+                aliasSuffixSpan.className = 'repoAliasDisplay';
+                aliasSuffixSpan.textContent = ')';
+                label.appendChild(aliasSuffixSpan);
+            } else {
+                label.appendChild(document.createTextNode(baseFolderName));
+            }
             
             // Sätt samma markeringsregler på själva labeln
             label.style.userSelect = "text";
@@ -2614,16 +2632,43 @@ async function generateRepoTable(document, table, data) {
             cell.appendChild(button);
 
            
-            // Into table cell :  button
+            // Into table cell :  three-dots action menu (Set alias, Clear alias | Rename Repo, Forget Repo)
             cell = row.insertCell();
             cell.setAttribute("class", 'repoAction');
-            
-            button = document.createElement('button');
-            button.setAttribute("id", index);
-            button.innerHTML = 'Forget';
-            button.onclick = forgetButtonClicked;
-    
-            cell.appendChild(button);
+
+            const menuBtn = document.createElement('button');
+            menuBtn.type = 'button';
+            menuBtn.className = 'repo-menu-btn';
+            menuBtn.title = 'Repository actions';
+            menuBtn.textContent = '\u22EE';
+
+            const repoIdx = index;
+            menuBtn.onclick = (e) => {
+                e.stopPropagation();
+                const menu = new gui.Menu();
+                window._activeRepoActionMenu = menu;
+                menu.append(new gui.MenuItem({
+                    label: 'Set alias...',
+                    click: () => setTimeout(() => setRepoAlias(repoIdx), 0)
+                }));
+                menu.append(new gui.MenuItem({
+                    label: 'Clear alias',
+                    click: () => setTimeout(() => clearRepoAlias(repoIdx), 0)
+                }));
+                menu.append(new gui.MenuItem({ type: 'separator' }));
+                menu.append(new gui.MenuItem({
+                    label: 'Rename Repo',
+                    click: () => setTimeout(() => renameRepo(repoIdx), 0)
+                }));
+                menu.append(new gui.MenuItem({
+                    label: 'Forget Repo',
+                    click: () => setTimeout(() => forgetButtonClicked.call({ id: String(repoIdx) }), 0)
+                }));
+                const rect = menuBtn.getBoundingClientRect();
+                menu.popup(Math.round(rect.left), Math.round(rect.bottom));
+            };
+
+            cell.appendChild(menuBtn);
 
             // counter update
             index ++;
@@ -2634,6 +2679,150 @@ async function generateRepoTable(document, table, data) {
     } // if any repos
  
   
+}
+
+document.addEventListener('click', () => {
+    document.querySelectorAll('.repo-menu-dropdown.open').forEach(el => el.classList.remove('open'));
+});
+
+function showRepoInputDialog(title, label, initialValue) {
+    return new Promise((resolve) => {
+        const dialog = document.getElementById('repoInputDialog');
+        const titleEl = document.getElementById('repoInputTitle');
+        const labelEl = document.getElementById('repoInputLabel');
+        const inputEl = document.getElementById('repoInputField');
+        const okBtn = document.getElementById('repoInputOk');
+        const cancelBtn = document.getElementById('repoInputCancel');
+
+        titleEl.textContent = title;
+        labelEl.textContent = label;
+        inputEl.value = initialValue || '';
+
+        const cleanup = (result) => {
+            okBtn.onclick = null;
+            cancelBtn.onclick = null;
+            inputEl.onkeydown = null;
+            dialog.oncancel = null;
+            if (dialog.open) dialog.close();
+            resolve(result);
+        };
+
+        okBtn.onclick = () => cleanup(inputEl.value);
+        cancelBtn.onclick = () => cleanup(null);
+        dialog.oncancel = (e) => {
+            e.preventDefault();
+            cleanup(null);
+        };
+        inputEl.onkeydown = (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                cleanup(inputEl.value);
+            }
+        };
+
+        dialog.showModal();
+        inputEl.focus();
+        inputEl.select();
+    });
+}
+
+async function setRepoAlias(repoIndex) {
+    if (!state || !state.repos || !state.repos[repoIndex]) return;
+    const currentAlias = state.repos[repoIndex].alias || '';
+    const nextAlias = await showRepoInputDialog(
+        'Set Repository Alias',
+        'Enter repository alias (leave empty to clear):',
+        currentAlias
+    );
+    if (nextAlias === null) return;
+    state.repos[repoIndex].alias = nextAlias.trim();
+    opener.saveSettings();
+    if (typeof opener.refreshRepoDisplayNames === 'function') {
+        opener.refreshRepoDisplayNames();
+    }
+    generateRepoTable();
+}
+
+function clearRepoAlias(repoIndex) {
+    if (!state || !state.repos || !state.repos[repoIndex]) return;
+    state.repos[repoIndex].alias = '';
+    opener.saveSettings();
+    if (typeof opener.refreshRepoDisplayNames === 'function') {
+        opener.refreshRepoDisplayNames();
+    }
+    generateRepoTable();
+}
+
+async function renameRepo(repoIndex) {
+    if (!state || !state.repos || !state.repos[repoIndex]) return;
+    const oldFolder = state.repos[repoIndex].localFolder;
+    if (!oldFolder) return;
+    if (oldFolder.startsWith('ssh:')) {
+        displayAlert('Rename Repository', 'Renaming remote SSH repositories is not supported.');
+        return;
+    }
+
+    const oldName = path.basename(oldFolder);
+    const parentDir = path.dirname(oldFolder);
+    const rawNewName = await showRepoInputDialog(
+        'Rename Repository',
+        'Enter new repository folder name:',
+        oldName
+    );
+    if (rawNewName === null) return;
+
+    const newName = rawNewName.trim();
+    if (!newName || newName === oldName) return;
+    if (newName.includes('/') || newName.includes('\\')) {
+        displayAlert('Rename Repository', 'Folder name cannot contain path separators.');
+        return;
+    }
+
+    const newFolder = path.join(parentDir, newName);
+    if (fs.existsSync(newFolder)) {
+        displayAlert('Rename Repository', `A folder named "${newName}" already exists.`);
+        return;
+    }
+
+    try {
+        fs.renameSync(oldFolder, newFolder);
+    } catch (err) {
+        displayAlert('Rename Repository', `Failed to rename repository folder:<br>${err.message}`);
+        return;
+    }
+
+    // Rename matching Notes file in .Pragma-git/Notes if it exists
+    try {
+        const notesDir = path.join(opener.getSettingsDir(), 'Notes');
+        const oldNotePath = path.join(notesDir, oldName + '.md');
+        const newNotePath = path.join(notesDir, newName + '.md');
+        if (fs.existsSync(oldNotePath) && !fs.existsSync(newNotePath)) {
+            fs.renameSync(oldNotePath, newNotePath);
+            if (opener.notesOpenWindows && opener.notesOpenWindows.has(oldNotePath)) {
+                const win = opener.notesOpenWindows.get(oldNotePath);
+                opener.notesOpenWindows.delete(oldNotePath);
+                opener.notesOpenWindows.set(newNotePath, win);
+            }
+        }
+    } catch (err) {
+        console.warn('Failed to rename Notes file:', err);
+    }
+
+    state.repos[repoIndex].localFolder = newFolder;
+    if (opener.cachedLocalStatus && opener.cachedLocalStatus.localFolder) {
+        opener.cachedLocalStatus.localFolder[repoIndex] = newFolder;
+    }
+    opener.saveSettings();
+    if (typeof opener.refreshRepoDisplayNames === 'function') {
+        opener.refreshRepoDisplayNames();
+    }
+    if (repoIndex === state.repoNumber) {
+        updateProjectFolderInfo();
+        if (typeof drawPath === 'function') {
+            drawPath();
+        }
+    }
+    generateRepoTable();
 }
 
 function updateRemoteStatusColors() {
@@ -3235,6 +3424,8 @@ async function updateProjectFolderInfo() {
 
     html += '<code><table class="keyValueTable">';
     html += `<tr><td style="white-space: nowrap;"> &nbsp; Project path : &nbsp; </td><td> ${folder} </td></tr>`;
+    const repoAlias = (state.repos[state.repoNumber].alias || '').trim();
+    html += `<tr><td style="white-space: nowrap;"> &nbsp; Alias : &nbsp; </td><td> ${repoAlias || '(none)'} </td></tr>`;
 
     if (folder.startsWith('ssh:')) {
         let username = '';
