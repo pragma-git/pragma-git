@@ -97,7 +97,7 @@ const sandbox = {
             if (id === 'message') return messageElement;
             if (id === 'edit_commit_text_div') return editCommitTextElement;
             if (id === 'amend_commit_div') return amendCommitElement;
-            return { value: '', style: {} };
+            return { value: '', style: {}, textContent: '', setAttribute: () => {}, removeAttribute: () => {} };
         }
     },
     window: {
