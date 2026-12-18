@@ -148,6 +148,28 @@ div#inner-content {
 
 .message::placeholder {
   color: var(--message-placeholder);
+  font-style: italic;
+}
+
+.message-badge {
+  position: fixed;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  line-height: 1.2;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--message-placeholder);
+  background: rgba(128, 128, 128, 0.14);
+  user-select: none;
+  white-space: nowrap;
+}
+
+#amend_commit_div {
+  backdrop-filter: blur(4px);
+  border-radius: 4px;
+  padding: 2px 6px;
 }
 
 #arrow_table{

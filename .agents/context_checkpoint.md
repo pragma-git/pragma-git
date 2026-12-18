@@ -47,6 +47,9 @@
 * **SSH File Browser UI Streamlined & Help Updated**:
   - Resized default window dimensions to 650x720 in `app.js`, streamlined `..` parent row and open-files layout, and updated `HELP/SSH File Browser.html`.
   - Adjusted `.folder-img-icon` (18×18px, warm amber/gold filter) and `.file-svg-icon` (11.5×16px, cool slate-blue paper SVG) in `sshFileBrowser.html` / `sshFileBrowser.js` for balanced height and cross-OS light/dark visual distinction.
+* **Commit Message Placeholder & Floating Badge**:
+  - Added `font-style: italic;` to `.message::placeholder` and `.message-badge` styling in `style.css`, plus `#messageBadge` in the titlebar in `app.html` and updated `about.html` mockup placeholder.
+  - Updated `app.js` (`_setMode`, `stash`, `formatHistoryMessage`, `writeTextOutput`) to show full commit messages without `"Last commit :"` or date/time rows inside the text, displaying the centered `HH:MM (YYYY-MM-DD)` pill in History mode only.
 * **Help Pages Styling**:
   - Created shared `HELP/help_common.css` and restyled all one-page help windows (`Credentials.html`, `Detached HEAD.html`, `Git-ignore Editor.html`, `Graph.html`, `Local Branch Behind.html`, `Merge Window.html`, `Modified Files.html`, `Notes.html`, `Remote Provider.html`, `Resolve Conflicts.html`, `SSH Connection.html`, `SSH File Browser.html`, `Stored Detached HEAD.html`) using `about.html`-inspired full-width section cards, clean system typography, and light/dark support.
   - Restyled `HELP/Settings.html` with an `about.html`-inspired sidebar navigation, one `.help-card` per tab section (**Overview**, **Repository**, **Branch**, **Software**, **System Info**), and nested `.help-subcard` / `.help-col-card` blocks for Repository table columns and Repository tools. Removed the filter bar from both `HELP/Settings.html` and `about.html`.

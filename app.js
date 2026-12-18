@@ -3982,12 +3982,14 @@ async function _setMode( inputModeName){
     // Get current message
     var history;
     try{              
-        await simpleGit(state.repos[state.repoNumber].localFolder).log( ['-1'],onCurrentMessage);
+        await simpleGit(state.repos[state.repoNumber].localFolder).log( {'-1': null, 'multiLine': null}, onCurrentMessage);
         function onCurrentMessage(err, result){
-            // result.latest has following fields :  hash, date, message, refs, author_email, author_name
-            HEAD_title = result.latest.message;
-            HEAD_short_title = HEAD_title.substr(0,60);
-            if (HEAD_title.length > 60){
+            // result.latest has following fields :  hash, date, message, body, refs, author_email, author_name
+            let subject = result.latest.message || '';
+            let body = (result.latest.body || '').trim();
+            HEAD_title = body ? (subject + '\n\n' + body) : subject;
+            HEAD_short_title = subject.substr(0,60);
+            if (subject.length > 60){
                 HEAD_short_title = HEAD_short_title + '...';
             }
             HEAD_refs = result.latest.refs;
@@ -4025,7 +4027,7 @@ async function _setMode( inputModeName){
                     let draft = getRepoDraftMessage();
                     textOutput.value = draft;
                     if (HEAD_title !== undefined && HEAD_title.trim().length > 0) {
-                        textOutput.placeholder = 'Last commit : "' + HEAD_title + '"';
+                        textOutput.placeholder = HEAD_title;
                     } else {
                         textOutput.placeholder = "No previous commits";
                     }
@@ -4116,7 +4118,7 @@ async function _setMode( inputModeName){
             
             newModeName = 'NO_FILES_TO_COMMIT';
             if (HEAD_title !== undefined && HEAD_title.trim().length > 0) {
-                textOutput.placeholder = 'Last commit : "' + HEAD_title + '"';
+                textOutput.placeholder = HEAD_title;
             } else {
                 textOutput.placeholder = "No previous commits";
                 document.getElementById('amend_commit_div').style.visibility = 'hidden';
@@ -4177,7 +4179,7 @@ async function _setMode( inputModeName){
             newModeName = 'CHANGED_FILES';
 
             if (HEAD_title !== undefined && HEAD_title.trim().length > 0) {
-                textOutput.placeholder = 'Last commit : "' + HEAD_title + '"';
+                textOutput.placeholder = HEAD_title;
             } else {
                 textOutput.placeholder = "No previous commits";
             }  
@@ -5899,8 +5901,12 @@ async function gitStash(){
             // Write latest commit to message area placeholder (because there is nothing uncommited now)
             let latestCommit = await simpleGit(state.repos[state.repoNumber].localFolder).log( {'-1': null, 'multiLine': null});
             commitMessage = latestCommit.latest.message + '\n\n' + latestCommit.latest.body;
-            let placeholderText = (latestCommit && latestCommit.latest && latestCommit.latest.message) ?
-                ('Last commit : "' + latestCommit.latest.message + '"') : "No previous commits";
+            let fullMessage = (latestCommit && latestCommit.latest && latestCommit.latest.message)
+                ? (latestCommit.latest.body && latestCommit.latest.body.trim()
+                    ? latestCommit.latest.message + '\n\n' + latestCommit.latest.body.trim()
+                    : latestCommit.latest.message)
+                : '';
+            let placeholderText = fullMessage ? fullMessage : "No previous commits";
             writeTextOutput( { 
                 placeholder: placeholderText, 
                 value: '' 
@@ -9642,6 +9648,21 @@ function writeTextOutput(textOutputStruct){
     }else{
         document.getElementById('message').style.color='var(--text)'; // Edit
     }
+
+    let badgeEl = document.getElementById('messageBadge');
+    if (badgeEl) {
+        if (textOutputStruct.readOnly && typeof localState !== 'undefined' && localState.historyNumber >= 0 && localState.historyDate) {
+            let longDate = localState.historyDate;
+            let shortDate = longDate.length >= 16 ? (longDate.substring(11, 16) + ' (' + longDate.substring(0, 10) + ')') : longDate;
+            badgeEl.textContent = shortDate;
+            badgeEl.title = (localState.historyAuthor ? localState.historyAuthor + ' — ' : '') + longDate;
+            badgeEl.setAttribute('data-mode', 'history');
+            badgeEl.style.display = shortDate ? 'inline-block' : 'none';
+        } else {
+            badgeEl.style.display = 'none';
+            badgeEl.removeAttribute('data-mode');
+        }
+    }
     
     textOutput = textOutputStruct;
 }
@@ -9764,27 +9785,15 @@ function historyMessage(history, historyNumber ){
     
     
     let historyHash = history[historyNumber].hash; // Store hash
+    localState.historyDate = history[historyNumber].date || '';
+    localState.historyAuthor = history[historyNumber].author_name || '';
     
     return formatHistoryMessage( history[historyNumber].date, history[historyNumber].message, history[historyNumber].body)
 
 }
 function formatHistoryMessage( longDate, message, body){
-    // Reformated date ( 2020-07-01T09:15:21+02:00  )  =>  09:15 (2020-07-01)
-    let historyString = longDate.substring( 11,11+5) 
-    + ' (' + longDate.substring( 0,10) + ')';
-    
-    // Branches on this commit
-    //historyString += historyBranchesAtPoint;
-
-    // Message
-    historyString += os.EOL 
-    + os.EOL 
-    + message
-    + os.EOL 
-    + os.EOL 
-    + body;
-    
-    return historyString
+    let trimmedBody = (body || '').trim();
+    return trimmedBody ? (message + os.EOL + os.EOL + trimmedBody) : message;
 }
 
 
