@@ -624,6 +624,37 @@
             transform: scale(1.12);
             filter: drop-shadow(0 0 3px var(--accent-color, #2F5496));
         }
+
+        .full-help-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .full-help-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--link-color);
+            text-decoration: none;
+            padding: 4px 10px;
+            border: 1px solid var(--help-card-border);
+            border-radius: 5px;
+            background: var(--header-background);
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .full-help-link:hover {
+            border-color: var(--link-color);
+            text-decoration: underline;
+        }
+
+        .full-help-link:active {
+            color: var(--link-pressed-color);
+        }
     </style>
 </head>
 
@@ -636,6 +667,25 @@
         }
         if (typeof global !== 'undefined' && global.state && global.state.zoom) {
             window.document.body.style.zoom = global.state.zoom;
+        }
+        function openHelp(file) {
+            if (typeof nw !== 'undefined' && nw.Window) {
+                const fs = require('fs');
+                const path = require('path');
+                const title = file.replace(/\.html$/i, '');
+                const html = fs.readFileSync(path.join(process.cwd(), 'HELP', file), 'utf8');
+                nw.Window.open('HELP/TEMPLATE_help.html', { width: 1000, height: 800, position: 'center', focus: true }, function(helpWin) {
+                    helpWin.on('loaded', function() {
+                        const doc = helpWin.window.document;
+                        doc.getElementById('inner-content').innerHTML = html;
+                        doc.getElementById('title').innerText = title;
+                        doc.getElementById('name').innerText = title;
+                        helpWin.focus();
+                    });
+                });
+            } else {
+                window.open('HELP/' + encodeURI(file), '_blank');
+            }
         }
     </script>
 
@@ -1057,6 +1107,9 @@
                             <svg width="42" height="19" viewBox="0 0 42 19"><rect x="0.5" y="0.5" width="39" height="16" rx="3" stroke-dasharray="3,2" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-opacity="0.45" stroke-width="1"/><text x="9" y="8.5" dominant-baseline="central" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold" font-style="italic" fill="currentColor">C</text><text x="18" y="8.5" dominant-baseline="central" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold" font-style="italic" fill="currentColor">I</text><text x="29" y="7.5" dominant-baseline="central" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" font-weight="bold" fill="currentColor">...</text></svg>
                             <div><b>Dashed with Ellipsis (In Progress):</b> Continuous integration build or test pipeline is currently pending / executing.</div>
                         </div>
+                        <div class="full-help-links">
+                            <a class="full-help-link" href="#" onclick="openHelp('Remote Provider.html'); return false;">Full Help: Remote Provider &amp; CI &rarr;</a>
+                        </div>
                     </div>
                 </div>
 
@@ -1068,6 +1121,9 @@
                     <div class="card-desc">
                         Opens the dedicated notebook for the active repository.
                         Notes are stored locally in the <code>.Pragma-git/Notes</code> folder. Notes are not stored on the remote git server (to avoid leaks of sensitive information.)
+                        <div class="full-help-links">
+                            <a class="full-help-link" href="#" onclick="openHelp('Notes.html'); return false;">Full Help: Notes &rarr;</a>
+                        </div>
                     </div>
                 </div>
 
@@ -1090,6 +1146,10 @@
                     <div class="card-desc">
                         Incorporates changes from another branch into your current branch.
                         If conflicts occur, Pragma-git shows that there are conflicts in the lower part of the window.  Click that text to open the conflict resolution tool to assist you.
+                        <div class="full-help-links">
+                            <a class="full-help-link" href="#" onclick="openHelp('Merge Window.html'); return false;">Full Help: Merge Window &rarr;</a>
+                            <a class="full-help-link" href="#" onclick="openHelp('Resolve Conflicts.html'); return false;">Full Help: Resolve Conflicts &rarr;</a>
+                        </div>
                     </div>
                 </div>
 
@@ -1231,6 +1291,9 @@
                     </div>
                     <div class="card-desc">
                         Opens your project folder directly in Finder (macOS) or Explorer (Windows).
+                        <div class="full-help-links">
+                            <a class="full-help-link" href="#" onclick="openHelp('SSH File Browser.html'); return false;">Full Help: SSH File Browser &rarr;</a>
+                        </div>
                     </div>
                 </div>
 
@@ -1258,6 +1321,9 @@
                         Shows the live count of modified, new (untracked), and deleted files in your project. 
                         Clicking this label opens the <b>Changed Files Window</b> with interactive diff viewers, selective file staging checkboxes.
                         In history browsing mode, it shows the number of modified files etc compared to previous commit.
+                        <div class="full-help-links">
+                            <a class="full-help-link" href="#" onclick="openHelp('Modified Files.html'); return false;">Full Help: Modified Files &rarr;</a>
+                        </div>
                     </div>
                 </div>
 
@@ -1268,6 +1334,9 @@
                     </div>
                     <div class="card-desc">
                         Opens the visual commit history graph showing branch lanes, merges, stash points, and commit ancestry across the entire project.
+                        <div class="full-help-links">
+                            <a class="full-help-link" href="#" onclick="openHelp('Graph.html'); return false;">Full Help: Commit Graph &rarr;</a>
+                        </div>
                     </div>
                 </div>
 
@@ -1345,6 +1414,11 @@
                     </div>
                     <div class="card-desc">
                         Manage repositories, clone new remotes, configure SSH credentials, adjust font zoom, and view system diagnostic information.
+                        <div class="full-help-links">
+                            <a class="full-help-link" href="#" onclick="openHelp('Settings.html'); return false;">Full Help: Settings &rarr;</a>
+                            <a class="full-help-link" href="#" onclick="openHelp('SSH Connection.html'); return false;">Full Help: SSH Connection &rarr;</a>
+                            <a class="full-help-link" href="#" onclick="openHelp('Credentials.html'); return false;">Full Help: Credentials &rarr;</a>
+                        </div>
                     </div>
                 </div>
             </section>

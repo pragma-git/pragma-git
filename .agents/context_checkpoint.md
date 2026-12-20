@@ -54,6 +54,7 @@
 * **Help Pages Styling**:
   - Created shared `HELP/help_common.css` and restyled all one-page help windows (`Credentials.html`, `Detached HEAD.html`, `Git-ignore Editor.html`, `Graph.html`, `Local Branch Behind.html`, `Merge Window.html`, `Modified Files.html`, `Notes.html`, `Remote Provider.html`, `Resolve Conflicts.html`, `SSH Connection.html`, `SSH File Browser.html`, `Stored Detached HEAD.html`) using `about.html`-inspired full-width section cards, clean system typography, and light/dark support.
   - Restyled `HELP/Settings.html` with an `about.html`-inspired sidebar navigation, one `.help-card` per tab section (**Overview**, **Repository**, **Branch**, **Software**, **System Info**), and nested `.help-subcard` / `.help-col-card` blocks for Repository table columns and Repository tools. Removed the filter bar from both `HELP/Settings.html` and `about.html`.
+  - Added `openHelp(file)` and `.full-help-link` buttons in `about.html` linking feature cards (`topic-ci`, `topic-notes`, `topic-merge`, `topic-folder`, `topic-modified`, `topic-graph`, `topic-settings`) directly to their standalone `HELP/*.html` pages.
 
 ---
 
