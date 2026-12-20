@@ -14,10 +14,15 @@
     
     <!-- Dark mode on/off , zoom--> 
     <script>
-        if (global.localState.dark){
+        const isDark = (typeof global !== 'undefined' && global.localState)
+            ? global.localState.dark
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (isDark){
             document.body.classList.add('dark');
         }
-        window.document.body.style.zoom = global.state.zoom;
+        if (typeof global !== 'undefined' && global.state && global.state.zoom) {
+            window.document.body.style.zoom = global.state.zoom;
+        }
     </script>       
                 
 
@@ -53,17 +58,44 @@
     <script src="../node_modules/findinnw/dist/find-in-nw.js"></script>
     <script src="../extend_find-in-nw.js"></script>
     <script>
-        findInNw.initialize();
-        extendFindInNw(); // Make find-in-nw fit my purpose for graph and note
+        if (typeof findInNw !== 'undefined' && findInNw.initialize) {
+            findInNw.initialize();
+            if (typeof extendFindInNw === 'function') {
+                extendFindInNw(); // Make find-in-nw fit my purpose for graph and note
+            }
+        } else {
+            const aboutIcon = document.getElementById('about-icon');
+            if (aboutIcon) aboutIcon.style.display = 'none';
+        }
     </script> 
     
-    <!-- Event listeners--> 
+    <!-- Event listeners & standalone ?page= loader --> 
     <script>
-    
+        (function() {
+            const page = new URLSearchParams(window.location.search).get('page');
+            if (page) {
+                const title = page.replace(/\.html$/i, '');
+                document.getElementById('title').innerText = title;
+                document.getElementById('name').innerText = title;
+                fetch(page)
+                    .then((res) => res.ok ? res.text() : Promise.reject(new Error('HTTP ' + res.status)))
+                    .then((html) => {
+                        document.getElementById('inner-content').innerHTML = html;
+                    })
+                    .catch((err) => {
+                        document.getElementById('inner-content').innerText = 'Could not load help page: ' + err.message;
+                    });
+            }
+        })();
+
         window.addEventListener('unload', (event) => {
             let title = document.getElementById('title').innerText;
-            opener.updateWindowMenu(title);
-            localState.helpWindow = false;
+            if (typeof opener !== 'undefined' && opener && typeof opener.updateWindowMenu === 'function') {
+                opener.updateWindowMenu(title);
+            }
+            if (typeof localState !== 'undefined') {
+                localState.helpWindow = false;
+            }
         });
     </script>
 
