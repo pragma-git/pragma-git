@@ -684,6 +684,8 @@ async function _callback( name, event){
                         let parentRow = activeRadio.closest('tr');
                         if (parentRow) parentRow.classList.add('selectedRepoRow');
                     }
+                    let filterSel = document.getElementById('repoTableGroupFilter');
+                    filterRepoTableByGroup(filterSel ? filterSel.value : (state.repoGroupFilter || 'ALL'));
                 }
 
 
@@ -2307,6 +2309,7 @@ async function generateRepoTable(document, table, data) {
     
             let cell, text, button, textarea, radiobutton
             let row = table.insertRow();
+            row.setAttribute('data-repo-index', index);
             if (index === state.repoNumber) {
                 row.classList.add('selectedRepoRow');
             }
@@ -2938,23 +2941,40 @@ function filterRepoTableByGroup(selectedGroup) {
     let tbody = document.getElementById('settingsTableBody');
     if (!tbody) return;
 
+    let rows = Array.from(tbody.rows);
+    rows.sort((a, b) => Number(a.getAttribute('data-repo-index')) - Number(b.getAttribute('data-repo-index')));
+    for (let row of rows) {
+        tbody.appendChild(row);
+    }
+
     let shownCount = 0;
-    for (let row of tbody.rows) {
+    let pinnedRow = null;
+    for (let row of rows) {
         let rowGroup = (row.getAttribute('data-group') || '').trim();
-        let show = false;
+        let matchesFilter = false;
 
         if (selectedGroup === 'ALL') {
-            show = true;
+            matchesFilter = true;
         } else if (selectedGroup === '__UNGROUPED__') {
-            show = (rowGroup.length === 0);
+            matchesFilter = (rowGroup.length === 0);
         } else {
-            show = (rowGroup === selectedGroup);
+            matchesFilter = (rowGroup === selectedGroup);
         }
 
-        row.style.display = show ? '' : 'none';
-        if (show) {
+        let isCurrentRepo = row.classList.contains('selectedRepoRow');
+        if (matchesFilter) {
+            row.style.display = '';
             shownCount++;
+        } else if (isCurrentRepo) {
+            row.style.display = '';
+            pinnedRow = row;
+        } else {
+            row.style.display = 'none';
         }
+    }
+
+    if (pinnedRow) {
+        tbody.insertBefore(pinnedRow, tbody.firstChild);
     }
 
     let filterSel = document.getElementById('repoTableGroupFilter');
@@ -2962,7 +2982,7 @@ function filterRepoTableByGroup(selectedGroup) {
     let headerWrapper = document.getElementById('groupHeaderWrapper');
 
     // If zero shown items and not ALL, fall back to ALL filter!
-    if (shownCount === 0 && selectedGroup !== 'ALL' && tbody.rows.length > 0) {
+    if (shownCount === 0 && !pinnedRow && selectedGroup !== 'ALL' && tbody.rows.length > 0) {
         selectedGroup = 'ALL';
         if (filterSel) {
             filterSel.value = 'ALL';
@@ -3023,8 +3043,9 @@ function updateRepoGroup(index, newGroup) {
 
     // Update table row data-group attribute
     let tbody = document.getElementById('settingsTableBody');
-    if (tbody && tbody.rows[index]) {
-        tbody.rows[index].setAttribute('data-group', newGroup);
+    let targetRow = tbody ? tbody.querySelector(`tr[data-repo-index="${index}"]`) : null;
+    if (targetRow) {
+        targetRow.setAttribute('data-group', newGroup);
     }
 
     // Update display span

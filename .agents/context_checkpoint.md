@@ -23,6 +23,8 @@
   - Added `repoState.alias` (defaulting to `''` via `setting(repoStateIn.alias, '')` for backward compatibility with old settings files) and `getRepoDisplayName()` / `refreshRepoDisplayNames()` in `app.js`.
   - Updated `app.js` titlebar (`_setMode`) and repo/recent-repos menus to display the alias instead of the folder basename when set.
   - Added a `⋮` dropdown menu in the Settings Repository table (`settings.html` / `settings.js`) with **Set alias...**, **Clear alias**, **Rename Repo** (renames local repo folder, updates `state.repos[i].localFolder`, and renames `.Pragma-git/Notes/<name>.md` if present), and **Forget Repo** (replacing the standalone Forget button), using `#repoInputDialog` and `displayAlert()` instead of browser `prompt`/`alert`.
+* **Settings Group Filter & Current Repo**:
+  - Updated `settings.js` (`generateRepoTable`, `filterRepoTableByGroup`, `repoRadiobuttonChanged`, `updateRepoGroup`) so the currently selected repository (`selectedRepoRow`) remains visible and is pinned to the top of `#settingsTableBody` when it does not match the active group filter, and re-applies the filter when switching the current repository so the previous one is hidden if it does not match.
 * **Recent Repos Menu**:
   - Updated `getRecentRepoIndices()` in `app.js` to exclude the currently active repo (`state.repoNumber`) so the previous repo appears at the top (`(No recent repos)` is shown when empty).
 * **Chromium Background Networking Disabled**:
