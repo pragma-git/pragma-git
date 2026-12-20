@@ -661,7 +661,10 @@
 <body class="light">
     <!-- Dark Mode & Zoom Initialization -->
     <script>
-        if (typeof global !== 'undefined' && global.localState && global.localState.dark) {
+        const isAboutDark = (typeof global !== 'undefined' && global.localState)
+            ? global.localState.dark
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (isAboutDark) {
             document.body.classList.remove('light');
             document.body.classList.add('dark');
         }
