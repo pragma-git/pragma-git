@@ -35,7 +35,7 @@
   - Updated `automated-tests/ui/lib/cdp_client.js` (`waitForSelector`, `isVisible`, added `waitForVisible`, and pinned evaluated promises in `eval` on `window.__cdpPendingPromises` to prevent V8/NW.js `Promise was collected` errors) so elements inside closed `<dialog>` elements are not treated as present/clickable.
   - Updated `automated-tests/ui/lib/run_ui_tests.js` so `assert_text` uses `waitForText` (waiting for dialogs/elements to open and populate) and added `wait_for_visible`.
   - Updated `automated-tests/ui/lib/ui_fixtures.js` (`teardown`) to kill the full NW.js process tree on Windows via `taskkill /PID ... /T /F`.
-  - Replaced hardcoded `wait` sleeps in `test_02_pull_uncommitted_warning.yaml` and `test_03_merge_upstream.yaml` with deterministic polling.
+  - Replaced hardcoded `wait` sleeps in `test_02_pull_uncommitted_warning.yaml` and `test_03_merge_upstream.yaml` with deterministic polling, and increased step 15 timeout in `test_03_merge_upstream.yaml` to 40s with diagnostic error details for loaded Windows CI runners.
 * **CI Robustness Fixes**:
   - Updated `automated-tests/non_gui/app_function_calls/test_06_ssh_file_browser_editor_awareness.js` to mock `util` (`isNonTextFile`, `openInOsDefaultApp`) and `gui` in `browserSandbox` after `sshFileBrowser.js` began using `util_module`.
   - Added `generateValidatedEd25519KeyPair()` in `ssh_folder/ssh-connection-pool.js` (reused in `automated-tests/ssh_test_server.js`) to validate generated ED25519 keys with `ssh2Utils.parseKey()` and retry on intermittent `ssh2` `Malformed OpenSSH private key` output.

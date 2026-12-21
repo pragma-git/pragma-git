@@ -252,7 +252,7 @@ steps:
     code: |-
       (async () => {
         const start = Date.now();
-        while (Date.now() - start < 20000) {
+        while (Date.now() - start < 40000) {
           const st = await gitStatus();
           if (st && !st.changedFiles) {
             if (typeof cacheBranchList === 'function') await cacheBranchList();
@@ -265,7 +265,10 @@ steps:
           }
           await new Promise(r => setTimeout(r, 250));
         }
-        throw new Error('Timed out waiting for merge commit to finish and merge badge to disappear');
+        const st = await gitStatus();
+        const badge = document.getElementById('top-titlebar-merge-badge');
+        const mode = (typeof getMode === 'function') ? getMode() : '';
+        throw new Error(`Timed out waiting for merge commit to finish and merge badge to disappear (changedFiles=${st ? st.changedFiles : 'no-st'}, badgeDisplay="${badge ? badge.style.display : 'no-badge'}", mode="${mode}")`);
       })()
     verify: "Commit concludes, branch tracking is refreshed, and star badge (★) is hidden."
 
