@@ -10,14 +10,13 @@
 # Changes section :
 
 read -r -d '' CHANGES << ---
-* **Integrated Conflict Resolver**: Built-in Pragma-merge with 2-way and 3-way visual resolution, single-click chunk adoption, and syntax highlighting.
-* **Remote Repositories over SSH**: Control headless repositories directly from your desktop, with 1-click terminal and folder launch.
-* **Scratchpad Commit Workflow**: Commit message box acts as an active scratchpad with auto-saved drafts per repository.
-* **Live CI/CD Badges**: Real-time titlebar build status for GitHub Actions, GitLab CI, Bitbucket Pipelines, and Gitea.
-* **Interactive Help Guide**: Live click-to-explain inspector in About & Help with search and visual previews.
-* **Refreshed Themes**: Seamless high-contrast dark and light modes with instant switching.
-* **Drag & Drop Setup**: Drop folders to open or initialize, or drop Git URLs to clone.
-* **Privacy & Stability**: Zero external telemetry; full automated test coverage.
+* **Cross-Platform SSH Connection Pool**: Replaced WSL and external SSH scripts with a persistent Node.js `ssh2` + SFTP connection pool for fast, multiplexed SSH operations across macOS, Linux, and Windows.
+* **Repository Aliases & Rename**: Set or clear custom display aliases and rename local repository folders (including Notes) directly from the Settings repository menu.
+* **OS Default App for Non-Text Files**: Open binary and non-text files in the OS default application first from Modified Files (`(edit)` / `(view*)`) and the SSH File Browser (with live auto-sync).
+* **Streamlined Commit Messages & History Badge**: Full commit messages without redundant header/date rows, paired with a centered `HH:MM (YYYY-MM-DD)` pill badge in History mode.
+* **Settings & Recent Repos Polish**: Keep the active repository pinned at the top when filtering Settings by group, and exclude it from Recent Repos so the previous repo appears first.
+* **Redesigned Help & About Pages**: Unified card-based layout across all Help pages, sidebar navigation in Settings Help, and direct links from `about.html` feature cards.
+* **Pull/Push & CI Status Robustness**: Improved GitHub workflow run links and hardened pull/push divergence handling for non-fast-forward rejections and amended commits.
 ---
 
 #
@@ -41,11 +40,11 @@ read -r -d '' RELEASE_NOTES << '---'
 
 ### Downloads
 
-[Windows](https://github.com/pragma-git/pragma-git/releases/latest/download/Pragma-git-win-x64.exe) |
-[macOS (Intel)](https://github.com/pragma-git/pragma-git/releases/latest/download/Pragma-git-mac-x64.dmg) |
-[macOS (Apple Silicon M1/M2/M3/M4)](https://github.com/pragma-git/pragma-git/releases/latest/download/Pragma-git-mac-arm64.dmg) |
-[Linux (.deb)](https://github.com/pragma-git/pragma-git/releases/latest/download/Pragma-git-linux-x64.deb) |
-[Linux (.rpm)](https://github.com/pragma-git/pragma-git/releases/latest/download/Pragma-git-linux-x64.rpm)
+[Windows](https://github.com/pragma-git/pragma-git/releases/download/$TAG/Pragma-git-win-x64.exe) |
+[macOS (Intel)](https://github.com/pragma-git/pragma-git/releases/download/$TAG/Pragma-git-mac-x64.dmg) |
+[macOS (Apple Silicon M1/M2/...)](https://github.com/pragma-git/pragma-git/releases/download/$TAG/Pragma-git-mac-arm64.dmg) |
+[Linux (.deb)](https://github.com/pragma-git/pragma-git/releases/download/$TAG/Pragma-git-linux-x64.deb) |
+[Linux (.rpm)](https://github.com/pragma-git/pragma-git/releases/download/$TAG/Pragma-git-linux-x64.rpm)
 
 ___
 ### About Pragma-git
