@@ -36,6 +36,7 @@ const { assertPass, assertFail, printSuiteResult } = require(path.join(REPO_ROOT
 console.log('Running Suite: Git Parity Tests (Local vs Remote SSH Server)');
 
 const appCode = fs.readFileSync(path.join(REPO_ROOT, 'app.js'), 'utf8');
+const mergeCode = fs.readFileSync(path.join(REPO_ROOT, 'merge/pragma-merge.js'), 'utf8');
 
 function extractFunction(name) {
     const regex = new RegExp('(?:async\\s+)?function\\s+' + name + '\\s*\\([^)]*\\)\\s*\\{');
@@ -50,26 +51,21 @@ function extractFunction(name) {
     return appCode.slice(start, end);
 }
 
-
-function getBashShell() {
-    if (process.platform === 'win32') {
-        const candidates = [
-            'C:\\Program Files\\Git\\bin\\bash.exe',
-            'C:\\Program Files (x86)\\Git\\bin\\bash.exe',
-            process.env.COMSPEC ? undefined : 'bash'
-        ];
-        for (const c of candidates) {
-            if (c && fs.existsSync(c)) return c;
-        }
-        return 'bash';
+function extractFunctionFromMerge(name) {
+    const regex = new RegExp('(?:async\\s+)?function\\s+' + name + '\\s*\\([^)]*\\)\\s*\\{');
+    const match = mergeCode.match(regex);
+    if (!match) throw new Error('Could not find function ' + name + ' in merge/pragma-merge.js');
+    const start = match.index;
+    let openBraces = 0, started = false, end = start;
+    for (let i = start; i < mergeCode.length; i++) {
+        if (mergeCode[i] === '{') { openBraces++; started = true; }
+        else if (mergeCode[i] === '}') { openBraces--; if (started && openBraces === 0) { end = i + 1; break; } }
     }
-    return '/bin/bash';
+    return mergeCode.slice(start, end);
 }
-const bashShell = getBashShell();
 
-function toWslPath(p) {
-    return p.replace(/\\/g, '/').replace(/^([a-zA-Z]):/, (m, d) => `/mnt/${d.toLowerCase()}`);
-}
+
+const { windowsToGitBashPath } = require(path.join(REPO_ROOT, 'ssh_folder/ssh-folder-lib.js'));
 
 function gitCommitWithDate(repoDir, message, dateStr) {
     execSync(`git -C "${repoDir}" commit --date="${dateStr}" -m "${message}"`, {
@@ -90,16 +86,15 @@ function gitMergeWithDate(repoDir, branchName, message, dateStr) {
 }
 
 function runSshHelper(args) {
-    const helperScript = path.join(REPO_ROOT, 'automated-tests/ssh_test_server.sh');
     if (process.platform === 'win32') {
-        const wslHelper = toWslPath(helperScript);
-        const wslArgs = args.map(a => typeof a === 'string' && /^[a-zA-Z]:[\\/]/.test(a) ? toWslPath(a) : a);
-        const res = spawnSync('wsl', ['bash', wslHelper, ...wslArgs], { encoding: 'utf8' });
+        const helperJs = path.join(REPO_ROOT, 'automated-tests/ssh_test_server.js');
+        const res = spawnSync(process.execPath, [helperJs, ...args], { encoding: 'utf8' });
         if (res.status !== 0) {
-            throw new Error(`wsl bash ${wslHelper} ${wslArgs.join(' ')} failed (exit ${res.status}): ${res.stderr || res.stdout}`);
+            throw new Error(`node ${helperJs} ${args.join(' ')} failed (exit ${res.status}): ${res.stderr || res.stdout}`);
         }
         return res.stdout || '';
     } else {
+        const helperScript = path.join(REPO_ROOT, 'automated-tests/ssh_test_server.sh');
         const res = spawnSync('bash', [helperScript, ...args], { encoding: 'utf8' });
         if (res.status !== 0) {
             throw new Error(`bash ${helperScript} ${args.join(' ')} failed (exit ${res.status}): ${res.stderr || res.stdout}`);
@@ -115,6 +110,10 @@ let sshdDir = null;
 let tmpBaseDir = null;
 
 function cleanup() {
+    try {
+        const { getSshConnectionPool } = require(path.join(REPO_ROOT, 'ssh_folder/ssh-connection-pool.js'));
+        getSshConnectionPool().closeAll();
+    } catch (e) {}
     if (sshdPid && sshdPort && sshdDir) {
         try {
             runSshHelper(['stop', String(sshdPort), String(sshdPid), String(sshdDir)]);
@@ -155,16 +154,8 @@ async function main() {
 
         // Inject client key into ephemeral sshd authorized_keys via CLI helper
         runSshHelper(['inject-key', sshdDir, clientKey + '.pub']);
-
-        // On Windows/WSL, copy key into Linux temp dir with strict 0600 permissions
-        // because keys on /mnt/c mounts show 0777 and OpenSSH will refuse them.
-        let activeClientKey = clientKey;
-        if (process.platform === 'win32') {
-            const wslKeyPath = runSshHelper(['copy-client-key', clientKey, `${sshdDir}/client`]).trim();
-            if (wslKeyPath) {
-                activeClientKey = wslKeyPath;
-            }
-        }
+        const activeClientKey = clientKey;
+        process.env.PRAGMA_SSH_KEY = activeClientKey;
 
         const localRepoDir = path.join(tmpBaseDir, 'local_repo');
         const serverRepoDir = path.join(tmpBaseDir, 'server_repo');
@@ -181,8 +172,8 @@ async function main() {
             execSync(`git -C "${dir}" config init.defaultBranch "main"`);
         }
 
-        const serverRepoPath = process.platform === 'win32' ? toWslPath(serverRepoDir) : serverRepoDir;
-        const nonRepoPath = process.platform === 'win32' ? toWslPath(nonRepoDir) : nonRepoDir;
+        const serverRepoPath = process.platform === 'win32' ? windowsToGitBashPath(serverRepoDir) : serverRepoDir;
+        const nonRepoPath = process.platform === 'win32' ? windowsToGitBashPath(nonRepoDir) : nonRepoDir;
         const sshUrl = `ssh://${sshUser}@127.0.0.1:${sshdPort}${serverRepoPath}`;
         const sshNonRepoUrl = `ssh://${sshUser}@127.0.0.1:${sshdPort}${nonRepoPath}`;
 
@@ -198,23 +189,19 @@ async function main() {
                 process: {
                     platform: process.platform,
                     env: Object.assign({}, process.env, isSsh ? {
-                        PRAGMA_SSH_KEY: activeClientKey,
-                        WSLENV: process.env.WSLENV ? `${process.env.WSLENV}:PRAGMA_SSH_KEY` : 'PRAGMA_SSH_KEY'
+                        PRAGMA_SSH_KEY: activeClientKey
                     } : {})
                 },
                 localState: { historyHash: 'HEAD', pinnedCommit: '' },
-                state: { repos: [{ localFolder: repoPath }], repoNumber: 0, FirstParent: false, StashPop: true },
+                state: { repos: [{ localFolder: repoPath, sshKey: isSsh ? activeClientKey : '' }], repoNumber: 0, FirstParent: false, StashPop: true },
                 configFilePath: (folder) => {
                     if (folder && folder.startsWith('ssh:')) {
-                        const urlParts = new URL(folder);
-                        const sshHome = urlParts.pathname.startsWith('/Users/') ? `/Users/${urlParts.username}` : `/home/${urlParts.username}`;
-                        return `${sshHome}/.Pragma-git/pragma-git-config-ssh`;
+                        return '$HOME/.Pragma-git/pragma-git-config-ssh';
                     }
                     return path.join(REPO_ROOT, 'gitconfigs', process.platform === 'darwin' ? 'pragma-git-config_mac' : (process.platform === 'win32' ? 'pragma-git-config_win' : 'pragma-git-config_linux'));
                 },
                 sshKeyEnv: () => (isSsh ? {
-                    PRAGMA_SSH_KEY: activeClientKey,
-                    WSLENV: process.env.WSLENV ? `${process.env.WSLENV}:PRAGMA_SSH_KEY` : 'PRAGMA_SSH_KEY'
+                    PRAGMA_SSH_KEY: activeClientKey
                 } : {}),
                 console: { log: () => {}, error: () => {}, warn: () => {} },
                 document: {
@@ -225,7 +212,12 @@ async function main() {
                     })
                 },
                 URL: global.URL,
-                Promise: global.Promise
+                Promise: global.Promise,
+                global: { localState: { historyHash: '' } },
+                fs: fs,
+                ROOT: repoPath,
+                BASE: '',
+                SSH_TEMP_FILE_LOCATION: '/tmp/pragma-git-ssh-folders'
             };
 
             const fns = [
@@ -243,6 +235,8 @@ async function main() {
 
             let compiled = '';
             fns.forEach(fn => compiled += extractFunction(fn) + '\n');
+            compiled += extractFunctionFromMerge('stripSshTempPrefix') + '\n';
+            compiled += extractFunctionFromMerge('getExecutableFlags') + '\n';
             vm.runInNewContext(compiled, sandbox);
             return sandbox;
         }
@@ -564,6 +558,56 @@ async function main() {
             assertPass('16: Full raw git diff between local and server trees is 100% empty (byte-for-byte equal)');
         } else {
             assertFail('16: Raw tree diff has differences', treeDiff);
+        }
+
+        // -------------------------------------------------------------
+        // Test 17: getExecutableFlags Parity (Local and Remote SSH)
+        // -------------------------------------------------------------
+        // Create an executable script and a non-executable text file in both repos
+        const testScriptRel = 'scripts/run.sh';
+        const testTextRel = 'docs/notes.txt';
+
+        fs.mkdirSync(path.join(localRepoDir, 'scripts'), { recursive: true });
+        fs.mkdirSync(path.join(serverRepoDir, 'scripts'), { recursive: true });
+        fs.mkdirSync(path.join(localRepoDir, 'docs'), { recursive: true });
+        fs.mkdirSync(path.join(serverRepoDir, 'docs'), { recursive: true });
+
+        const localScriptPath = path.join(localRepoDir, testScriptRel);
+        const serverScriptPath = path.join(serverRepoDir, testScriptRel);
+        const localTextPath = path.join(localRepoDir, testTextRel);
+        const serverTextPath = path.join(serverRepoDir, testTextRel);
+
+        fs.writeFileSync(localScriptPath, '#!/bin/sh\necho "hello"\n', { mode: 0o755 });
+        fs.writeFileSync(serverScriptPath, '#!/bin/sh\necho "hello"\n', { mode: 0o755 });
+        fs.writeFileSync(localTextPath, 'plain text notes\n', { mode: 0o644 });
+        fs.writeFileSync(serverTextPath, 'plain text notes\n', { mode: 0o644 });
+
+        // Stage files in both git indexes (explicitly mark executable on index for Windows/cross-platform parity)
+        execSync(`git -C "${localRepoDir}" add "${testScriptRel}" "${testTextRel}"`);
+        execSync(`git -C "${serverRepoDir}" add "${testScriptRel}" "${testTextRel}"`);
+        execSync(`git -C "${localRepoDir}" update-index --chmod=+x "${testScriptRel}"`);
+        execSync(`git -C "${serverRepoDir}" update-index --chmod=+x "${testScriptRel}"`);
+
+        // Configure sandbox BASE pointers for local testing
+        localVM.BASE = localScriptPath;
+        const localScriptFlags = await localVM.getExecutableFlags(testScriptRel);
+
+        serverVM.BASE = serverScriptPath;
+        const serverScriptFlags = await serverVM.getExecutableFlags(testScriptRel);
+
+        localVM.BASE = localTextPath;
+        const localTextFlags = await localVM.getExecutableFlags(testTextRel);
+
+        serverVM.BASE = serverTextPath;
+        const serverTextFlags = await serverVM.getExecutableFlags(testTextRel);
+
+        if (localScriptFlags.uncommitted === true && serverScriptFlags.uncommitted === true &&
+            localTextFlags.uncommitted === false && serverTextFlags.uncommitted === false) {
+            assertPass('17: getExecutableFlags() detects executable bit (+x) and non-executable bit (-x) identically for local and SSH');
+        } else {
+            assertFail('17: getExecutableFlags() parity mismatch',
+                `Script uncommitted: local=${localScriptFlags.uncommitted} server=${serverScriptFlags.uncommitted}; ` +
+                `Text uncommitted: local=${localTextFlags.uncommitted} server=${serverTextFlags.uncommitted}`);
         }
 
     } catch (err) {

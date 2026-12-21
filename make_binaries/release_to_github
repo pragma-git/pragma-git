@@ -10,14 +10,13 @@
 # Changes section :
 
 read -r -d '' CHANGES << ---
-* **Upstream Fork Sync**: Detect when parent repositories are ahead, with direct star-badge indicators, 1-click upstream merges, and diagnostic fork details.       
-* **SSH Server File Browser**: Built-in remote file manager with folder navigation, live file creation, and transparent local edit auto-sync via sshGet/sshPut.     
-* **Multi-Window Pragma-Merge**: Open multiple diff and merge windows simultaneously with isolated sessions, whitespace-ignore toggles, and remembered window sizes.
-* **Context-Aware Divergence Prompts**: Smart prompts distinguishing amended commits from colleague pushes to recommend the safe action on diverged pull/push.      
-* **Seamless Windows & WSL SSH**: Automatic mirroring of Windows SSH keys to WSL with POSIX permissions and hardened path escaping for spaces.                      
-* **Quick Access Recent Repos**: Recent repositories pinned directly to the root menu with customizable count limits and full-row table selection in Settings.      
-* **Unobtrusive Background Operations**: Clean, non-intrusive periodic status checks that never steal desktop window focus while multitasking.                      
-* **Automated End-to-End UI Testing**: Full CDP-based test framework exercising live Git clones, upstream merges, and cryptographic tree validations. 
+* **Cross-Platform SSH Connection Pool**: Replaced WSL and external SSH scripts with a persistent Node.js `ssh2` + SFTP connection pool for fast, multiplexed SSH operations across macOS, Linux, and Windows.
+* **Repository Aliases & Rename**: Set or clear custom display aliases and rename local repository folders (including Notes) directly from the Settings repository menu.
+* **OS Default App for Non-Text Files**: Open binary and non-text files in the OS default application first from Modified Files (`(edit)` / `(view*)`) and the SSH File Browser (with live auto-sync).
+* **Streamlined Commit Messages & History Badge**: Full commit messages without redundant header/date rows, paired with a centered `HH:MM (YYYY-MM-DD)` pill badge in History mode.
+* **Settings & Recent Repos Polish**: Keep the active repository pinned at the top when filtering Settings by group, and exclude it from Recent Repos so the previous repo appears first.
+* **Redesigned Help & About Pages**: Unified card-based layout across all Help pages, sidebar navigation in Settings Help, and direct links from `about.html` feature cards.
+* **Pull/Push & CI Status Robustness**: Improved GitHub workflow run links and hardened pull/push divergence handling for non-fast-forward rejections and amended commits.
 ---
 
 #
@@ -41,11 +40,11 @@ read -r -d '' RELEASE_NOTES << '---'
 
 ### Downloads
 
-[Windows](https://github.com/pragma-git/pragma-git/releases/latest/download/Pragma-git-win-x64.exe) |
-[macOS (Intel)](https://github.com/pragma-git/pragma-git/releases/latest/download/Pragma-git-mac-x64.dmg) |
-[macOS (Apple Silicon M1/M2/M3/M4)](https://github.com/pragma-git/pragma-git/releases/latest/download/Pragma-git-mac-arm64.dmg) |
-[Linux (.deb)](https://github.com/pragma-git/pragma-git/releases/latest/download/Pragma-git-linux-x64.deb) |
-[Linux (.rpm)](https://github.com/pragma-git/pragma-git/releases/latest/download/Pragma-git-linux-x64.rpm)
+[Windows](https://github.com/pragma-git/pragma-git/releases/download/$TAG/Pragma-git-win-x64.exe) |
+[macOS (Intel)](https://github.com/pragma-git/pragma-git/releases/download/$TAG/Pragma-git-mac-x64.dmg) |
+[macOS (Apple Silicon M1/M2/M3/M4)](https://github.com/pragma-git/pragma-git/releases/download/$TAG/Pragma-git-mac-arm64.dmg) |
+[Linux (.deb)](https://github.com/pragma-git/pragma-git/releases/download/$TAG/Pragma-git-linux-x64.deb) |
+[Linux (.rpm)](https://github.com/pragma-git/pragma-git/releases/download/$TAG/Pragma-git-linux-x64.rpm)
 
 ___
 ### About Pragma-git

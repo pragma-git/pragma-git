@@ -41,8 +41,18 @@ steps:
 
   # 3. Wait for clean initial state
   - name: "Wait for Clean Status"
-    action: wait
-    ms: 1200
+    action: eval
+    code: |-
+      (async () => {
+        const start = Date.now();
+        while (Date.now() - start < 15000) {
+          const st = await gitStatus();
+          if (st && st.current && !st.changedFiles) return true;
+          await _update();
+          await new Promise(r => setTimeout(r, 200));
+        }
+        throw new Error('Timed out waiting for clean initial gitStatus');
+      })()
     verify: "Pragma-git initializes repository status."
 
   # 4. Create Diverged State:
@@ -88,8 +98,21 @@ steps:
 
   # 6. Wait for update loop and verify both Push and Pull arrows are visible
   - name: "Verify Both Pull and Push Arrows Visible in Diverged State"
-    action: wait_for_selector
-    selector: "#top-titlebar-pull-icon"
+    action: eval
+    code: |-
+      (async () => {
+        const start = Date.now();
+        while (Date.now() - start < 15000) {
+          const pushVis = document.getElementById('top-titlebar-push-icon').style.visibility;
+          const pullVis = document.getElementById('top-titlebar-pull-icon').style.visibility;
+          if (pushVis === 'visible' && pullVis === 'visible') return true;
+          await _update();
+          await new Promise(r => setTimeout(r, 200));
+        }
+        const pushVis = document.getElementById('top-titlebar-push-icon').style.visibility;
+        const pullVis = document.getElementById('top-titlebar-pull-icon').style.visibility;
+        throw new Error(`Timed out waiting for push/pull arrows (push: ${pushVis}, pull: ${pullVis})`);
+      })()
     verify: |-
       - Local branch is both AHEAD and BEHIND remote.
       - Both Push arrow and Pull arrow are active on the titlebar.
@@ -112,8 +135,20 @@ steps:
 
   # 8. Wait for update loop to register changed files
   - name: "Wait for Change Detection"
-    action: wait
-    ms: 1500
+    action: eval
+    code: |-
+      (async () => {
+        const start = Date.now();
+        while (Date.now() - start < 15000) {
+          const st = await gitStatus();
+          if (st && st.changedFiles) {
+            await _update();
+            return true;
+          }
+          await new Promise(r => setTimeout(r, 200));
+        }
+        throw new Error('Timed out waiting for uncommitted changes to be detected');
+      })()
     verify: "Pragma-git detects uncommitted files."
 
   # 9. Click Pull icon while having uncommitted files
@@ -158,8 +193,20 @@ steps:
 
   # 13. Wait for clean state detection
   - name: "Wait for Clean Status"
-    action: wait
-    ms: 1200
+    action: eval
+    code: |-
+      (async () => {
+        const start = Date.now();
+        while (Date.now() - start < 15000) {
+          const st = await gitStatus();
+          if (st && !st.changedFiles && st.ahead > 0 && st.behind > 0) {
+            await _update();
+            return true;
+          }
+          await new Promise(r => setTimeout(r, 200));
+        }
+        throw new Error('Timed out waiting for clean diverged status');
+      })()
     verify: "Working tree is clean, ready for push test."
 
   # 14. Click Push icon while diverged (behind remote)
@@ -191,25 +238,36 @@ steps:
   # 17. Close the diverged dialog via Cancel
   - name: "Cancel Diverged Push Dialog"
     action: click
-    selector: "#forcePushOrPullPushDialog button#cancelDetachedDialog"
+    selector: "#forcePushOrPullPushDialog button#cancelForcePushOrPullPushDialog"
     verify: |-
       - Dialog is dismissed without executing force push or pull.
       - Repositories remain safe and unchanged.
 
   # 18. Verify both Push and Pull icons are still visible after canceling dialog
   - name: "Wait for UI Refresh After Canceling Dialog"
-    action: wait
-    ms: 1200
+    action: eval
+    code: |-
+      (async () => {
+        await _update();
+      })()
     verify: "Pragma-git updates UI after dialog dismissal."
 
   - name: "Verify Both Arrows Remain Visible After Canceling Dialog"
     action: eval
     code: |-
-      (() => {
+      (async () => {
+        const start = Date.now();
+        while (Date.now() - start < 20000) {
+          const pushVis = document.getElementById('top-titlebar-push-icon').style.visibility;
+          const pullVis = document.getElementById('top-titlebar-pull-icon').style.visibility;
+          if (pushVis === 'visible' && pullVis === 'visible') {
+            return true;
+          }
+          await _update();
+          await new Promise(r => setTimeout(r, 200));
+        }
         const pushVis = document.getElementById('top-titlebar-push-icon').style.visibility;
         const pullVis = document.getElementById('top-titlebar-pull-icon').style.visibility;
-        if (pushVis !== 'visible' || pullVis !== 'visible') {
-          throw new Error(`Expected both push and pull icons to be visible! (push: ${pushVis}, pull: ${pullVis})`);
-        }
+        throw new Error(`Timed out waiting for both push and pull icons to be visible! (push: ${pushVis}, pull: ${pullVis})`);
       })()
     verify: "Both push and pull arrows remain visible because branch is still both ahead and behind."

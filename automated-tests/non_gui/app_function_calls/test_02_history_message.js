@@ -72,21 +72,26 @@ function runTests() {
     const subject = 'feat: add automated non-gui test runners';
     const body = 'Detailed commit body explaining the modular architecture\nand subfolder structure.';
 
-    // Test 1: Date formatting
-    const formatted = sandbox.formatHistoryMessage(isoDate, subject, body);
-    assert(formatted.startsWith('14:30 (2026-10-21)'), 'formatHistoryMessage extracts time and date in HH:MM (YYYY-MM-DD) format');
-
-    // Test 2: Subject and body inclusion
+    // Test 1: Subject and body inclusion (without date/time prefix)
     const expectedSeparator = os.EOL + os.EOL;
-    const hasSubject = formatted.includes(expectedSeparator + subject + expectedSeparator);
-    const hasBody = formatted.endsWith(expectedSeparator + body);
-    assert(hasSubject && hasBody, 'formatHistoryMessage combines date, subject, and body with OS line separators');
+    const formatted = sandbox.formatHistoryMessage(isoDate, subject, body);
+    assert(
+        formatted === subject + expectedSeparator + body,
+        'formatHistoryMessage combines subject and body with OS line separators'
+    );
 
-    // Test 3: Empty body handling
+    // Test 2: Empty body handling
     const formattedNoBody = sandbox.formatHistoryMessage('2025-01-15T08:05:00Z', 'Fix typo', '');
     assert(
-        formattedNoBody.startsWith('08:05 (2025-01-15)') && formattedNoBody.includes('Fix typo'),
+        formattedNoBody === 'Fix typo',
         'formatHistoryMessage formats commits with empty bodies cleanly'
+    );
+
+    // Test 3: Whitespace-only body handling
+    const formattedWhitespaceBody = sandbox.formatHistoryMessage('2025-01-15T08:05:00Z', 'Fix typo', '   \n  ');
+    assert(
+        formattedWhitespaceBody === 'Fix typo',
+        'formatHistoryMessage trims whitespace-only bodies cleanly'
     );
 
     // Test 4: Multi-paragraph body preservation
