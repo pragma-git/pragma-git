@@ -49,11 +49,12 @@ read -r -d '' RELEASE_NOTES << '---'
 ___
 ### About Pragma-git
 
-Pragma-git is a compact, visual Git companion for daily programming:
-- **Small & Non-Obtrusive**: Lives right beside your editor or in your tray without taking over your screen.
-- **Visual Swim-Lines**: Clean, untangled branch graphs that make repository history effortless to read.
-- **Built-in Power**: Integrated visual merge tool (Pragma-merge), remote SSH server control, and dedicated repository notes.
-- **Friendly & Safe**: Proactively guards against detached HEAD pitfalls, uncommitted changes, and data loss.
+Pragma-git is a compact, visual Git companion built to sit beside your editor—combining everyday simplicity with capabilities most Git clients don't have:
+- **Direct Remote SSH Workflows**: Work directly on repositories hosted on remote SSH servers—browse remote files, edit them in your local editor with automatic sync, and resolve diffs or merges remotely out of the box.
+- **Small & Non-Obtrusive**: Lives quietly beside your editor instead of taking over your screen, with custom repository aliases, quick-access recent repos, and per-repo Markdown notes.
+- **Visual Swim-Lines & Built-In Pragma-Merge**: Clean, untangled branch graphs paired with an integrated visual diff and merge tool for both local and remote files.
+- **CI Status & Fork Awareness**: Live GitHub, GitLab, and Bitbucket build status indicators plus 1-click upstream fork sync.
+- **Friendly & Safe**: Proactively guards against detached HEAD pitfalls, uncommitted-change collisions, and diverged push/pull mistakes.
 
 📖 Learn more at [pragma-git.github.io](https://pragma-git.github.io)
 
