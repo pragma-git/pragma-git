@@ -2189,6 +2189,17 @@ async function drawSoftwareTab(document){
     
 
     document.getElementById('gitVersion').innerText = localState.gitVersion;
+    {
+        let lfsVerText = 'Not installed';
+        try {
+            const lfsVer = execSync('git lfs version', { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+            if (lfsVer) lfsVerText = lfsVer;
+        } catch (e) {
+            // git-lfs not installed
+        }
+        const gitLfsEl = document.getElementById('gitLfsVersion');
+        if (gitLfsEl) gitLfsEl.innerText = lfsVerText;
+    }
 
     
     // Set values according to state variable
@@ -2284,6 +2295,55 @@ async function createHtmlTable(document){
 
 
 }
+/**
+ * Returns true if git-lfs is installed and available on PATH.
+ */
+function isGitLfsInstalled() {
+    try {
+        const ver = execSync('git lfs version', { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+        return Boolean(ver);
+    } catch (e) {
+        return false;
+    }
+}
+
+/**
+ * Shows a dialog with OS-specific instructions when a repo uses Git LFS but git-lfs is not installed.
+ */
+function showGitLfsMissingDialog() {
+    let instructions = '';
+    if (process.platform === 'darwin') {
+        instructions = 'Install Git LFS with Homebrew:<br>&nbsp;&nbsp;<code>brew install git-lfs</code><br><br>Or download the installer from https://git-lfs.com<br><br>Then run:<br>&nbsp;&nbsp;<code>git lfs install</code><br>&nbsp;&nbsp;<code>git lfs pull</code>';
+    } else if (process.platform === 'win32') {
+        instructions = 'Git for Windows bundles Git LFS by default.<br>Reinstall or update Git for Windows with the "Git LFS" option checked, then run:<br>&nbsp;&nbsp;<code>git lfs pull</code>';
+    } else {
+        instructions = 'Install Git LFS with your package manager (e.g.):<br>&nbsp;&nbsp;<code>sudo apt install git-lfs</code><br><br>Then run:<br>&nbsp;&nbsp;<code>git lfs install</code><br>&nbsp;&nbsp;<code>git lfs pull</code>';
+    }
+    const msg = 'This repository uses Git LFS, but <code>git-lfs</code> is not installed on your system.<br><br>' + instructions;
+    if (typeof opener !== 'undefined' && typeof opener.displayLongAlert === 'function') {
+        opener.displayLongAlert('Git LFS Not Installed', msg, 'warning');
+    } else if (typeof displayAlert === 'function') {
+        displayAlert('Git LFS Not Installed', msg);
+    } else {
+        alert(msg);
+    }
+}
+
+/**
+ * Returns true if the local repository has Git LFS configured in .gitattributes.
+ */
+function isRepoLfsEnabled(localFolder) {
+    if (!localFolder || localFolder.startsWith('ssh:')) return false;
+    try {
+        const gitattributesPath = path.join(localFolder, '.gitattributes');
+        if (!fs.existsSync(gitattributesPath)) return false;
+        const content = fs.readFileSync(gitattributesPath, 'utf8');
+        return /filter=lfs\b/.test(content);
+    } catch (e) {
+        return false;
+    }
+}
+
 async function generateRepoTable(document, table, data) {
     document = document || window.document;
     table = table || document.getElementById("settingsTableBody");
@@ -2492,6 +2552,28 @@ async function generateRepoTable(document, table, data) {
             if ( currentRepoFolder == element.localFolder){
                 radiobox.setAttribute("checked", true);
                 foundIndex = index;
+            }
+
+            //
+            // LFS BADGE
+            //
+            cell = row.insertCell();
+            cell.setAttribute("class", 'lfsCol');
+            if (isRepoLfsEnabled(element.localFolder)) {
+                const lfsInstalled = isGitLfsInstalled();
+                let lfsSpan = document.createElement('span');
+                lfsSpan.className = lfsInstalled ? 'lfs-badge' : 'lfs-badge lfs-badge-warning';
+                lfsSpan.title = lfsInstalled
+                    ? 'Git LFS is enabled for this repository'
+                    : 'Repo uses Git LFS, but git-lfs is not installed. Click for instructions.';
+                if (!lfsInstalled) {
+                    lfsSpan.onclick = function(e) {
+                        e.stopPropagation();
+                        showGitLfsMissingDialog();
+                    };
+                }
+                lfsSpan.innerHTML = '<svg width="26" height="15" viewBox="0 0 26 15" xmlns="http://www.w3.org/2000/svg"><rect x="0.5" y="0.5" width="25" height="14" rx="3"/><text x="13" y="10.5" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="8.5" font-weight="600" letter-spacing="0.3">LFS</text></svg>';
+                cell.appendChild(lfsSpan);
             }
             
             //
@@ -3447,6 +3529,11 @@ async function updateProjectFolderInfo() {
     html += `<tr><td style="white-space: nowrap;"> &nbsp; Project path : &nbsp; </td><td> ${folder} </td></tr>`;
     const repoAlias = (state.repos[state.repoNumber].alias || '').trim();
     html += `<tr><td style="white-space: nowrap;"> &nbsp; Alias : &nbsp; </td><td> ${repoAlias || '(none)'} </td></tr>`;
+
+    let lfsRepoStatus = folder.startsWith('ssh:')
+        ? '(not checked for SSH)'
+        : (isRepoLfsEnabled(folder) ? 'Enabled (filter=lfs in .gitattributes)' : 'Not configured');
+    html += `<tr><td style="white-space: nowrap;"> &nbsp; Git LFS (repo) : &nbsp; </td><td> ${lfsRepoStatus} </td></tr>`;
 
     if (folder.startsWith('ssh:')) {
         let username = '';

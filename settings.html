@@ -201,6 +201,44 @@
                 vertical-align: middle;
                 padding: 2px 2px;
             }
+            th.lfsCol, td.lfsCol {
+                width: 36px;
+                min-width: 36px;
+                max-width: 36px;
+                text-align: right;
+                vertical-align: middle;
+                padding: 2px 6px 2px 2px;
+            }
+            .lfs-badge {
+                display: inline-block;
+                vertical-align: middle;
+                line-height: 0;
+                color: var(--text);
+                user-select: none;
+            }
+            .lfs-badge svg {
+                display: inline-block;
+                vertical-align: middle;
+                overflow: visible;
+            }
+            .lfs-badge svg rect {
+                fill: currentColor;
+                fill-opacity: 0.08;
+                stroke: currentColor;
+                stroke-opacity: 0.45;
+                stroke-width: 1;
+            }
+            .lfs-badge svg text {
+                fill: currentColor;
+            }
+            .lfs-badge-warning {
+                color: #d97706;
+                cursor: pointer;
+            }
+            .lfs-badge-warning svg rect {
+                fill-opacity: 0.16;
+                stroke-opacity: 0.85;
+            }
 
             img.remoteIcon {
                 width: 20px;
@@ -896,6 +934,7 @@
                         <th class="repoRadioCol"></th>
                         <th class="localFolder">Project folder &nbsp;&nbsp;
                         </th>
+                        <th class="lfsCol" title="Git LFS"></th>
                         <th class="repoGroupCol">
                             <div class="groupHeaderWrapper" id="groupHeaderWrapper">
                                 <span id="groupHeaderLabel">Group (All)</span>
@@ -1432,6 +1471,9 @@
                                     </tr><tr> 
                                         <td> &nbsp; Git version : &nbsp; </td> 
                                         <td> <span id='gitVersion' style="font-size: 9pt;"></span> </td>
+                                    </tr><tr> 
+                                        <td> &nbsp; Git LFS version : &nbsp; </td> 
+                                        <td> <span id='gitLfsVersion' style="font-size: 9pt;"></span> </td>
                                     </tr><tr> 
                                         <td><br></td>
                                         <td><br></td>

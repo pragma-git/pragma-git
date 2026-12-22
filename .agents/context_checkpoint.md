@@ -23,6 +23,10 @@
   - Added `repoState.alias` (defaulting to `''` via `setting(repoStateIn.alias, '')` for backward compatibility with old settings files) and `getRepoDisplayName()` / `refreshRepoDisplayNames()` in `app.js`.
   - Updated `app.js` titlebar (`_setMode`) and repo/recent-repos menus to display the alias instead of the folder basename when set.
   - Added a `⋮` dropdown menu in the Settings Repository table (`settings.html` / `settings.js`) with **Set alias...**, **Clear alias**, **Rename Repo** (renames local repo folder, updates `state.repos[i].localFolder`, and renames `.Pragma-git/Notes/<name>.md` if present), and **Forget Repo** (replacing the standalone Forget button), using `#repoInputDialog` and `displayAlert()` instead of browser `prompt`/`alert`.
+* **Git LFS Badge & System Info**:
+  - Added a right-aligned `LFS` column (`th.lfsCol`, `td.lfsCol`) left of `Group` in `settings.html` and `settings.js` (`isRepoLfsEnabled()`, `isGitLfsInstalled()`, `showGitLfsMissingDialog()`, `generateRepoTable()`), rendering a CI-badge-styled SVG `LFS` pill when `.gitattributes` contains `filter=lfs` (with an amber `.lfs-badge-warning` state and OS-specific install dialog if `git-lfs` is missing).
+  - Added `Git LFS (repo)` to `updateProjectFolderInfo()` and `Git LFS version` (`#gitLfsVersion`) under `Git version` in `settings.html` / `settings.js`.
+  - Added `checkMissingGitLfsForCurrentRepo()` in `app.js` (`_setMode`) to warn once per session per repo when the active repository uses Git LFS but `git-lfs` is not installed.
 * **Settings Group Filter & Current Repo**:
   - Updated `settings.js` (`generateRepoTable`, `filterRepoTableByGroup`, `repoRadiobuttonChanged`, `updateRepoGroup`) so the currently selected repository (`selectedRepoRow`) remains visible and is pinned to the top of `#settingsTableBody` when it does not match the active group filter, and re-applies the filter when switching the current repository so the previous one is hidden if it does not match.
 * **Recent Repos Menu**:

@@ -3953,6 +3953,43 @@ async function _update2(){
 
 
 };
+const warnedMissingGitLfsRepos = new Set();
+
+function checkMissingGitLfsForCurrentRepo() {
+    if (!state || !state.repos || state.repoNumber < 0 || !state.repos[state.repoNumber]) return;
+    const localFolder = state.repos[state.repoNumber].localFolder;
+    if (!localFolder || localFolder.startsWith('ssh:') || warnedMissingGitLfsRepos.has(localFolder)) return;
+
+    try {
+        const gitattributesPath = path.join(localFolder, '.gitattributes');
+        if (!fs.existsSync(gitattributesPath)) return;
+        const content = fs.readFileSync(gitattributesPath, 'utf8');
+        if (!/filter=lfs\b/.test(content)) return;
+
+        let lfsInstalled = false;
+        try {
+            const ver = execSync('git lfs version', { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+            lfsInstalled = Boolean(ver);
+        } catch (e) {
+            lfsInstalled = false;
+        }
+        if (lfsInstalled) return;
+
+        warnedMissingGitLfsRepos.add(localFolder);
+        let instructions = '';
+        if (process.platform === 'darwin') {
+            instructions = 'Install Git LFS with Homebrew:<br>&nbsp;&nbsp;<code>brew install git-lfs</code><br><br>Or download the installer from https://git-lfs.com<br><br>Then run:<br>&nbsp;&nbsp;<code>git lfs install</code><br>&nbsp;&nbsp;<code>git lfs pull</code>';
+        } else if (process.platform === 'win32') {
+            instructions = 'Git for Windows bundles Git LFS by default.<br>Reinstall or update Git for Windows with the "Git LFS" option checked, then run:<br>&nbsp;&nbsp;<code>git lfs pull</code>';
+        } else {
+            instructions = 'Install Git LFS with your package manager (e.g.):<br>&nbsp;&nbsp;<code>sudo apt install git-lfs</code><br><br>Then run:<br>&nbsp;&nbsp;<code>git lfs install</code><br>&nbsp;&nbsp;<code>git lfs pull</code>';
+        }
+        displayLongAlert('Git LFS Not Installed', 'This repository uses Git LFS, but <code>git-lfs</code> is not installed on your system.<br><br>' + instructions, 'warning');
+    } catch (e) {
+        // Ignore filesystem errors
+    }
+}
+
 async function _setMode( inputModeName){
  /* Called from the following :
  * 
@@ -3974,6 +4011,8 @@ async function _setMode( inputModeName){
     // Overrid Mode if Settings Window open
     if (localState.setting){
         inputModeName = 'SETTINGS';
+    } else {
+        checkMissingGitLfsForCurrentRepo();
     }
     
     var HEAD_title;    
