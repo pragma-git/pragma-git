@@ -537,5 +537,6 @@ body.dark .top-titlebar-ci-badge {
 
 dialog{
     /* width:95%; */
+    border-radius: 10px;
 }
 
