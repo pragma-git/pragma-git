@@ -854,6 +854,23 @@ async function _callback( name, event){
         }
         break;
       }
+      case 'clicked-ci-rerun': {
+        const commitSha = (localState.ciStatus && localState.ciStatus.commitSha) || localState.historyHash;
+        if (commitSha && typeof provider !== 'undefined' && provider && typeof provider.rerunCI === 'function') {
+            try {
+                const res = await provider.rerunCI(commitSha);
+                if (res && res.ok) {
+                    // Refresh CI status immediately so the badge updates to pending
+                    await queryCommitCiStatus(true, commitSha);
+                } else {
+                    console.warn('rerunCI failed:', res);
+                }
+            } catch (err) {
+                console.warn('rerunCI error:', err);
+            }
+        }
+        break;
+      }
       case 'clicked-push-button': {
         let forcePush = false;
         
@@ -8422,11 +8439,23 @@ function setCachedCiStatus(repoUrl, commitSha, ciData) {
 
 function updateCiBadge(ciData) {
     let badge = document.getElementById('top-titlebar-ci-badge');
-    if (!badge) return;  
+    let rerunBadge = document.getElementById('top-titlebar-ci-rerun');
+    if (!badge) return;
 
     if (!ciData || ciData.status === 'none' || !ciData.status) {
         badge.style.display = 'none';
+        if (rerunBadge) rerunBadge.style.display = 'none';
         return;
+    }
+
+    if (rerunBadge) {
+        const unacquired = ciData.unacquiredCount || 0;
+        if (unacquired > 0) {
+            rerunBadge.style.display = 'inline-block';
+            rerunBadge.setAttribute('data-tooltip', `${unacquired} job${unacquired === 1 ? '' : 's'} did not start — click to rerun`);
+        } else {
+            rerunBadge.style.display = 'none';
+        }
     }
 
     badge.style.display = 'inline-block';
@@ -8564,6 +8593,7 @@ async function queryCommitCiStatus(forceRefresh = false, targetSha = null) {
                 commitSha: commitSha,
                 status: finalStatus,
                 url: finalUrl,
+                unacquiredCount: (ciResult && ciResult.unacquiredCount) ? ciResult.unacquiredCount : 0,
                 lastChecked: Date.now()
             };
             updateCiBadge(localState.ciStatus);

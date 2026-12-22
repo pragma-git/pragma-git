@@ -27,6 +27,9 @@
   - Added a right-aligned `LFS` column (`th.lfsCol`, `td.lfsCol`) left of `Group` in `settings.html` and `settings.js` (`isRepoLfsEnabled()`, `isGitLfsInstalled()`, `showGitLfsMissingDialog()`, `generateRepoTable()`), rendering a CI-badge-styled SVG `LFS` pill when `.gitattributes` contains `filter=lfs` (with an amber `.lfs-badge-warning` state and OS-specific install dialog if `git-lfs` is missing).
   - Added `Git LFS (repo)` to `updateProjectFolderInfo()` and `Git LFS version` (`#gitLfsVersion`) under `Git version` in `settings.html` / `settings.js`.
   - Added `checkMissingGitLfsForCurrentRepo()` in `app.js` (`_setMode`) to warn once per session per repo when the active repository uses Git LFS but `git-lfs` is not installed.
+* **CI Rerun (`!`) Badge**:
+  - Added `unacquiredCount` to `ci-status` and `rerunCI(commitSha)` in `apis_github_and_others/github.com.js` (`POST /actions/runs/<id>/rerun-failed-jobs`).
+  - Added `#top-titlebar-ci-rerun` (`!`) in `app.html`, `style.css`, and `app.js` (`updateCiBadge`, `clicked-ci-rerun`) to show unacquired job count and rerun failed/cancelled jobs on click.
 * **Settings Group Filter & Current Repo**:
   - Updated `settings.js` (`generateRepoTable`, `filterRepoTableByGroup`, `repoRadiobuttonChanged`, `updateRepoGroup`) so the currently selected repository (`selectedRepoRow`) remains visible and is pinned to the top of `#settingsTableBody` when it does not match the active group filter, and re-applies the filter when switching the current repository so the previous one is hidden if it does not match.
 * **Recent Repos Menu**:

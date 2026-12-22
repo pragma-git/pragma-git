@@ -263,6 +263,7 @@ class github extends General_git_rest_api {
                             let hasFailure = false;
                             let hasPending = false;
                             let hasSuccess = false;
+                            let unacquiredCount = 0;
                             let bestUrl = null;
 
                             if (statusRes.ok && statusRes.json && statusRes.json.total_count > 0) {
@@ -285,7 +286,10 @@ class github extends General_git_rest_api {
                             let checkRunsRes = await this.fetchWithApi(checkRunsUrl, { method: 'GET', headers: headers });
                             if (checkRunsRes.ok && checkRunsRes.json && checkRunsRes.json.total_count > 0) {
                                 let runs = checkRunsRes.json.check_runs || [];
-                                let failRun = runs.find(r => r.conclusion === 'failure' || r.conclusion === 'timed_out' || r.conclusion === 'cancelled');
+                                // GitHub marks unacquired/cancelled jobs with conclusion === 'cancelled'
+                                unacquiredCount = runs.filter(r => r.conclusion === 'cancelled').length;
+                                // Distinguish real failures from cancelled/unacquired jobs so passing + unacquired shows 'success' + '!'
+                                let failRun = runs.find(r => r.conclusion === 'failure' || r.conclusion === 'timed_out');
                                 let pendingRun = runs.find(r => r.status !== 'completed');
                                 let successRun = runs.find(r => r.conclusion === 'success');
                                 let firstRun = runs[0];
@@ -307,16 +311,16 @@ class github extends General_git_rest_api {
                             }
 
                             if (hasFailure) {
-                                out = { status: 'failure', url: bestUrl };
+                                out = { status: 'failure', url: bestUrl, unacquiredCount };
                             } else if (hasPending) {
-                                out = { status: 'pending', url: bestUrl };
+                                out = { status: 'pending', url: bestUrl, unacquiredCount };
                             } else if (hasSuccess) {
-                                out = { status: 'success', url: bestUrl };
+                                out = { status: 'success', url: bestUrl, unacquiredCount };
                             } else if (statusRes.ok || checkRunsRes.ok) {
-                                out = { status: 'none', url: null };
+                                out = { status: 'none', url: null, unacquiredCount: 0 };
                             } else if (statusRes.status === 404 || checkRunsRes.status === 404) {
                                 // Repository or commit has no CI configured / not found
-                                out = { status: 'none', url: null };
+                                out = { status: 'none', url: null, unacquiredCount: 0 };
                             } else {
                                 throw new Error(`GitHub check-runs API error (${checkRunsRes.status || statusRes.status || 'unknown'})`);
                             }
@@ -335,7 +339,46 @@ class github extends General_git_rest_api {
 
                 global.log(`getValue('${parameterName}') = ${out} `);
                 return out  // return value for parameterName (from json), or undefined
-        }             
+        }
+
+        /**
+         * Reruns failed or unacquired (cancelled) GitHub Actions jobs for the given commit SHA.
+         * @param {string} commitSha - Full commit hash to inspect and rerun.
+         * @returns {Promise<{ok: boolean, status: number, message?: string}>}
+         */
+        async rerunCI(commitSha) {
+            if (!commitSha) {
+                return { ok: false, status: 400, message: 'Missing commit SHA' };
+            }
+            const headers = {
+                'Accept': 'application/vnd.github.v3+json'
+            };
+            if (!super.isEmptyString(this.TOKEN)) {
+                headers['Authorization'] = `token ${this.TOKEN}`;
+            }
+
+            // 1. Find check-runs for this commit to extract the workflow run ID
+            const checkRunsUrl = `${this.apiurl}/commits/${commitSha}/check-runs`;
+            const checkRunsRes = await this.fetchWithApi(checkRunsUrl, { method: 'GET', headers });
+            if (!checkRunsRes.ok || !checkRunsRes.json || !checkRunsRes.json.check_runs) {
+                return { ok: false, status: checkRunsRes.status || 500, message: 'Failed to fetch check-runs' };
+            }
+
+            const runs = checkRunsRes.json.check_runs;
+            const targetRun = runs.find(r => r.conclusion === 'cancelled' || r.conclusion === 'failure' || r.conclusion === 'timed_out') || runs[0];
+            const rawUrl = (targetRun && (targetRun.html_url || targetRun.details_url)) || '';
+            const match = rawUrl.match(/\/actions\/runs\/(\d+)/);
+            if (!match) {
+                return { ok: false, status: 404, message: 'No GitHub Actions workflow run found for this commit' };
+            }
+
+            // 2. Trigger rerun of failed/cancelled jobs in that workflow run
+            const runId = match[1];
+            const rerunUrl = `${this.apiurl}/actions/runs/${runId}/rerun-failed-jobs`;
+            const rerunRes = await this.fetchWithApi(rerunUrl, { method: 'POST', headers });
+            return { ok: rerunRes.ok, status: rerunRes.status };
+        }
+
         async setValue( parameterName, value){  // Set parameter TODO: This is not finished yet
             // Uses:
             //      this.repoInfoStruct     storage for json returned by API call (creates if not set yet)

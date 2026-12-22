@@ -419,6 +419,24 @@ body.dark .top-titlebar-ci-badge {
   color: var(--titlebar-text);
 }
 
+.top-titlebar-ci-rerun {
+  display: none;
+  position: relative;
+  vertical-align: middle;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  margin-right: 6px;
+  padding: 0 3px;
+  font-size: inherit;
+  font-weight: bold;
+  color: var(--titlebar-text);
+  line-height: 16px;
+  transition: opacity 0.15s;
+}
+.top-titlebar-ci-rerun:hover {
+  opacity: 0.8;
+}
+
 .top-titlebar-tag-icon
  {
   position: absolute;
