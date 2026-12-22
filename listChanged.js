@@ -131,6 +131,10 @@ async function _callback( name, event, event2){
             console.log(event);
             
             localState.unstaged = makeListOfUnstagedFiles();
+            const stagedCandidates = (origFiles || []).filter(f => !localState.unstaged.includes(f));
+            if (!(await checkLargeFilesWithoutLfs(stagedCandidates))) {
+                return;
+            }
 
             // Note : This will be done once again after pressing Store (in case something has happened)
                
@@ -697,6 +701,21 @@ async function _callback( name, event, event2){
                 origFiles = await createFileTable(status_data); // Redraw, and update origFiles;
             break;
         }           
+        case 'lfsTrackLink': {
+            const fileToTrack = event;
+            const localFolder = state.repos[state.repoNumber].localFolder;
+            try {
+                await opener.simpleGit(localFolder).raw(['lfs', 'track', fileToTrack]);
+                status_data = await listGitStatus();
+                origFiles = await createFileTable(status_data);
+            } catch (err) {
+                console.warn('lfsTrackLink error:', err);
+                if (typeof opener.displayLongAlert === 'function') {
+                    opener.displayLongAlert('Git LFS Error', err && err.message ? err.message : String(err), 'error');
+                }
+            }
+            break;
+        }
         case 'radioButtonChanged' : {
             // TODO : stage or unstage depending on what happened
             // see https://stackoverflow.com/questions/31705665/oncheck-listener-for-checkbox-in-javascript
@@ -706,6 +725,10 @@ async function _callback( name, event, event2){
             //file2 = '"' + file2 + '"';
             
             if ( checked ) {
+                if (!(await checkLargeFilesWithoutLfs([file2]))) {
+                    event.checked = false;
+                    return;
+                }
                 await simpleGit( state.repos[state.repoNumber].localFolder )
                 .add( [file2], onAdd );   
     
@@ -723,6 +746,96 @@ async function _callback( name, event, event2){
         }
 
     } // End switch
+
+    const LARGE_FILE_WARNING_BYTES = 10 * 1024 * 1024; // 10 MB
+
+    /**
+     * Checks whether any of the given files are >= 50 MB and not tracked by Git LFS.
+     * Prompts the user with a confirmation dialog (and a per-repo "Don't ask again" option).
+     * Returns true to proceed with staging, or false if the user cancelled.
+     */
+    async function checkLargeFilesWithoutLfs(files) {
+        try {
+            const repo = state.repos && state.repos[state.repoNumber];
+            if (!repo || repo.ignoreLargeFileWarning || !files || files.length === 0) {
+                return true;
+            }
+            const localFolder = repo.localFolder;
+            if (!localFolder || localFolder.startsWith('ssh://')) {
+                return true;
+            }
+
+            const largeCandidates = [];
+            for (const f of files) {
+                try {
+                    const stat = fs.statSync(nodePath.join(localFolder, f));
+                    if (stat.isFile() && stat.size >= LARGE_FILE_WARNING_BYTES) {
+                        largeCandidates.push({ file: f, size: stat.size });
+                    }
+                } catch (e) {}
+            }
+            if (largeCandidates.length === 0) return true;
+
+            // Filter out files already tracked by Git LFS
+            const lfsTracked = new Set();
+            try {
+                const attrOut = await opener.simpleGit(localFolder).raw([
+                    'check-attr', 'filter', '--', ...largeCandidates.map(c => c.file)
+                ]);
+                for (const line of String(attrOut || '').split('\n')) {
+                    const match = line.match(/^(.*): filter: lfs\s*$/);
+                    if (match) lfsTracked.add(match[1]);
+                }
+            } catch (e) {}
+
+            const nonLfsLarge = largeCandidates.filter(c => !lfsTracked.has(c.file));
+            if (nonLfsLarge.length === 0) return true;
+
+            const dialog = document.getElementById('largeFileWarningDialog');
+            const msgEl = document.getElementById('largeFileWarningMessage');
+            const dontAskCheckbox = document.getElementById('largeFileDontAskAgain');
+            const stageBtn = document.getElementById('largeFileStageAnywayBtn');
+            const cancelBtn = document.getElementById('largeFileCancelBtn');
+            if (!dialog || !msgEl || !stageBtn || !cancelBtn) return true;
+
+            const summary = nonLfsLarge
+                .map(c => `${c.file} (${(c.size / (1024 * 1024)).toFixed(1)} MB)`)
+                .join(', ');
+            msgEl.textContent = `The following file(s) are 10 MB or larger and not tracked by Git LFS: ${summary}`;
+            if (dontAskCheckbox) dontAskCheckbox.checked = false;
+
+            return await new Promise((resolve) => {
+                const cleanup = () => {
+                    stageBtn.removeEventListener('click', onStage);
+                    cancelBtn.removeEventListener('click', onCancel);
+                    dialog.removeEventListener('cancel', onCancel);
+                };
+                const onStage = () => {
+                    cleanup();
+                    if (dontAskCheckbox && dontAskCheckbox.checked) {
+                        repo.ignoreLargeFileWarning = true;
+                        if (typeof opener.saveSettings === 'function') {
+                            opener.saveSettings();
+                        }
+                    }
+                    dialog.close();
+                    resolve(true);
+                };
+                const onCancel = () => {
+                    cleanup();
+                    dialog.close();
+                    resolve(false);
+                };
+                stageBtn.addEventListener('click', onStage);
+                cancelBtn.addEventListener('click', onCancel);
+                dialog.addEventListener('cancel', onCancel);
+                dialog.showModal();
+            });
+        } catch (err) {
+            console.warn('checkLargeFilesWithoutLfs error:', err);
+            return true;
+        }
+    }
     
     // ---------------
     // LOCAL FUNCTIONS
@@ -1210,6 +1323,24 @@ async function createFileTable(status_data) {
                         "document.getElementById('deleteDialog').showModal();" );  // Opens dialog from html-page
                     discardLink.textContent=" (delete)";
                     cell.appendChild(discardLink);         
+                }
+
+                // Make (lfs) link for local files >= 10 MB that are not already tracked by Git LFS
+                if (localState.mode !== 'HISTORY' && (typeOfChanged == 'modified' || typeOfChanged == 'added')) {
+                    const repoFolder = state.repos && state.repos[state.repoNumber] && state.repos[state.repoNumber].localFolder;
+                    if (repoFolder && !repoFolder.startsWith('ssh://')) {
+                        try {
+                            const stat = fs.statSync(nodePath.join(repoFolder, file));
+                            if (stat.isFile() && stat.size >= 10 * 1024 * 1024) {
+                                const lfsLink = document.createElement('span');
+                                lfsLink.setAttribute('class', 'linkLike');
+                                lfsLink.setAttribute('title', 'Track this file with Git LFS');
+                                lfsLink.onclick = () => _callback('lfsTrackLink', file);
+                                lfsLink.textContent = ' (lfs)';
+                                cell.appendChild(lfsLink);
+                            }
+                        } catch (e) {}
+                    }
                 } 
                 
                 

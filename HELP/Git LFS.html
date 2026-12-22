@@ -1,0 +1,38 @@
+<link rel="stylesheet" type="text/css" href="help_common.css">
+
+<div class="help-doc">
+    <div class="help-card">
+        <h2>Git LFS (Large File Storage)</h2>
+        <p>Git LFS replaces large files (such as binaries, media, archives, and datasets) with lightweight text pointers inside Git, while storing the actual file contents on a dedicated LFS server.</p>
+        <p>Pragma-git warns whenever you attempt to store or include a file <strong>&ge; 10 MB</strong> that is not tracked by Git LFS, because large files bloat Git history and are rejected by many hosting providers (e.g., GitHub's 100 MB limit).</p>
+    </div>
+
+    <div class="help-card">
+        <h3>Installing Git LFS</h3>
+        <ul>
+            <li><strong>macOS (Homebrew):</strong><br>
+                <code>brew install git-lfs &amp;&amp; git lfs install</code></li>
+            <li><strong>Windows:</strong><br>
+                Git LFS is included with <strong>Git for Windows</strong>. Run once in Git Bash or Command Prompt:<br>
+                <code>git lfs install</code></li>
+            <li><strong>Linux (Debian / Ubuntu):</strong><br>
+                <code>sudo apt install git-lfs &amp;&amp; git lfs install</code></li>
+            <li><strong>Linux (Fedora / RHEL):</strong><br>
+                <code>sudo dnf install git-lfs &amp;&amp; git lfs install</code></li>
+        </ul>
+    </div>
+
+    <div class="help-card">
+        <h3>Handling Large Files in Pragma-git</h3>
+        <ul>
+            <li><strong>Include Anyway:</strong> Proceeds with Store and commits the file directly into Git history.</li>
+            <li><strong>Open Modified Files:</strong>
+                <ul>
+                    <li><strong>Uncheck</strong> the file to skip it for this commit only (temporary).</li>
+                    <li>Click <strong>(ignore)</strong> to add it to <code>.gitignore</code>.</li>
+                    <li>Click <strong>(lfs)</strong> to run <code>git lfs track "&lt;file&gt;"</code> and update <code>.gitattributes</code>.</li>
+                </ul>
+            </li>
+        </ul>
+    </div>
+</div>

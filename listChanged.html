@@ -324,6 +324,27 @@
     </button>  
 </dialog>  
 
+<!-- Warning dialog for staging large files without Git LFS -->
+<dialog id="largeFileWarningDialog" class="error">
+    <p>
+        <strong>Large file(s) without Git LFS</strong>
+        <img src="images/questionmark_black.png" title="Git LFS Help"
+            style="float:right; width:17px; height:17px; vertical-align:middle; cursor:pointer;"
+            onmouseover="this.src='images/questionmark_hover.png'"
+            onmouseout="this.src='images/questionmark_black.png'"
+            onclick="opener._callback('help', { name: 'Git LFS' });">
+    </p>
+    <p id="largeFileWarningMessage"></p>
+    <p>Large files bloat Git history and are rejected by many hosting providers (e.g., GitHub's 100 MB limit). Consider tracking them with Git LFS before committing.</p>
+    <p>
+        <label style="cursor: pointer; user-select: none;">
+            <input type="checkbox" id="largeFileDontAskAgain"> Don't ask again for this repository
+        </label>
+    </p>
+    <button id="largeFileStageAnywayBtn">Include Anyway</button>
+    <button id="largeFileCancelBtn">Cancel</button>
+</dialog>
+
  
 <script>  <!--  selectedFile used in dialog   -->
     var selectedFile;  // Will be set when clicking "restore" (which is a dynamically generated link, created from javascript)

@@ -3995,7 +3995,7 @@ async function _update2(){
 };
 const warnedMissingGitLfsRepos = new Set();
 
-function checkMissingGitLfsForCurrentRepo() {
+async function checkMissingGitLfsForCurrentRepo() {
     if (!state || !state.repos || state.repoNumber < 0 || !state.repos[state.repoNumber]) return;
     const localFolder = state.repos[state.repoNumber].localFolder;
     if (!localFolder || localFolder.startsWith('ssh:') || warnedMissingGitLfsRepos.has(localFolder)) return;
@@ -4008,8 +4008,8 @@ function checkMissingGitLfsForCurrentRepo() {
 
         let lfsInstalled = false;
         try {
-            const ver = execSync('git lfs version', { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-            lfsInstalled = Boolean(ver);
+            const ver = await simpleGit(localFolder).raw(['lfs', 'version']);
+            lfsInstalled = Boolean(ver && String(ver).trim());
         } catch (e) {
             lfsInstalled = false;
         }
@@ -5550,6 +5550,11 @@ async function gitAddCommitAndPush( message){
             }
         }
         
+        if (!(await checkLargeFilesWithoutLfsInRepo(localState.unstaged))) {
+            setStatusBar('');
+            return;
+        }
+
         // Add all files to index
         setStatusBar( 'Adding files');
         var path = '.'; // Add all
@@ -10779,6 +10784,179 @@ async function closeWindow(a){
 
     // After closing the new window, close the main window.
     window.close(true);
-} 
+}
+
+const LARGE_FILE_WARNING_BYTES = 10 * 1024 * 1024; // 10 MB
+
+/**
+ * Checks whether any working-tree files about to be committed by Store/Commit
+ * are >= 50 MB and not tracked by Git LFS.
+ * Prompts the user with a confirmation dialog (and a per-repo "Don't ask again" option).
+ * Returns true to proceed, or false if the user cancelled.
+ */
+async function checkLargeFilesWithoutLfsInRepo(unstagedFiles = []) {
+    try {
+        const repo = state.repos && state.repos[state.repoNumber];
+        if (!repo) {
+            return true;
+        }
+        const localFolder = repo.localFolder;
+        if (!localFolder || localFolder.startsWith('ssh://')) {
+            return true;
+        }
+
+        const unstagedSet = new Set(unstagedFiles || []);
+        const rawStatus = await simpleGit(localFolder).raw(['status', '--porcelain', '-uall']);
+        const candidateFiles = [];
+        for (const line of String(rawStatus || '').split('\n')) {
+            if (!line || line.length < 4) continue;
+            const statusCode = line.slice(0, 2);
+            if (statusCode.includes('D')) continue; // Ignore deleted files
+            let filePath = line.slice(3).trim();
+            if (filePath.includes(' -> ')) {
+                filePath = filePath.split(' -> ').pop().trim();
+            }
+            if (filePath.startsWith('"') && filePath.endsWith('"')) {
+                filePath = filePath.slice(1, -1);
+            }
+            if (filePath && !unstagedSet.has(filePath)) {
+                candidateFiles.push(filePath);
+            }
+        }
+        if (candidateFiles.length === 0) return true;
+
+        const largeCandidates = [];
+        for (const f of candidateFiles) {
+            try {
+                const stat = fs.statSync(path.join(localFolder, f));
+                if (stat.isFile() && stat.size >= LARGE_FILE_WARNING_BYTES) {
+                    largeCandidates.push({ file: f, size: stat.size });
+                }
+            } catch (e) {}
+        }
+        if (largeCandidates.length === 0) return true;
+
+        const lfsTracked = new Set();
+        try {
+            const attrOut = await simpleGit(localFolder).raw([
+                'check-attr', 'filter', '--', ...candidateFiles
+            ]);
+            for (const line of String(attrOut || '').split('\n')) {
+                const match = line.match(/^(.*): filter: lfs\s*$/);
+                if (match) lfsTracked.add(match[1]);
+            }
+        } catch (e) {}
+
+        if (lfsTracked.size > 0) {
+            let lfsInstalled = false;
+            try {
+                const ver = await simpleGit(localFolder).raw(['lfs', 'version']);
+                lfsInstalled = Boolean(ver && String(ver).trim());
+            } catch (e) {}
+            if (!lfsInstalled) {
+                if (typeof displayLongAlert === 'function') {
+                    displayLongAlert(
+                        'Git LFS Not Installed',
+                        'This repository tracks files with Git LFS, but git-lfs is not installed on your system.\n\nYou cannot commit LFS-tracked files until git-lfs is installed (or you remove/ignore the file).',
+                        'error'
+                    );
+                }
+                return false;
+            }
+        }
+
+        const nonLfsLarge = largeCandidates.filter(c => !lfsTracked.has(c.file));
+        if (nonLfsLarge.length === 0) return true;
+
+        const summary = nonLfsLarge
+            .map(c => `${c.file} (${(c.size / (1024 * 1024)).toFixed(1)} MB)`)
+            .join('<br>');
+
+        return await new Promise((resolve) => {
+            let settled = false;
+            const finish = (result) => {
+                if (settled) return;
+                settled = true;
+                resolve(result);
+            };
+
+            gui.Window.open('externalDialog.html#/new_page',
+                {
+                    position: 'center',
+                    frame: false,
+                    show: false
+                },
+                function(cWindows) {
+                    cWindows.on('loaded', function() {
+                        cWindows.on('close', function() {
+                            fixNwjsBug7973(cWindows);
+                            finish(false);
+                        });
+
+                        const doc = cWindows.window.document;
+                        doc.body.classList.add('warning');
+                        doc.getElementById('title').innerHTML =
+                            `Large file(s) without Git LFS` +
+                            `<img id="largeFileHelpIcon" src="images/questionmark_black.png" title="Git LFS Help" ` +
+                            `style="position:fixed; top:12px; right:15px; width:17px; height:17px; cursor:pointer; app-region:no-drag;" ` +
+                            `onmouseover="this.src='images/questionmark_hover.png'" ` +
+                            `onmouseout="this.src='images/questionmark_black.png'">`;
+                        doc.getElementById('messageText').innerHTML =
+                            `The following file(s) are 10 MB or larger and not tracked by Git LFS:<br><br>` +
+                            `<code>${summary}</code><br><br>` +
+                            `Large files bloat Git history and are rejected by many hosting providers (e.g., GitHub's 100 MB limit).<br><br>` +
+                            `<b>Options:</b>` +
+                            `<div style="margin-top: 4pt; padding-left: 14px; text-indent: -14px;">&bull; <a href="#" id="includeAnywayLink" style="app-region: no-drag;">Include Anyway</a> &mdash; proceed with Store (stores the large file(s) inside the Git repository, instead of via LFS).</div>` +
+                            `<div style="margin-top: 4pt; padding-left: 14px; text-indent: -14px;">&bull; <a href="#" id="openModifiedFilesLink" style="app-region: no-drag;">Open Modified Files</a> to handle without storing in Git:<br>` +
+                            `&nbsp;&nbsp;&ndash; <b>Uncheck</b> the file to skip it for this commit only (temporary)<br>` +
+                            `&nbsp;&nbsp;&ndash; Click <b>(ignore)</b> to add it to <code>.gitignore</code><br>` +
+                            `&nbsp;&nbsp;&ndash; Click <b>(lfs)</b> to track it with Git LFS</div>`;
+                        doc.getElementById('buttonDiv').innerHTML =
+                            `<button id="largeFileCloseBtn">Close</button>`;
+
+                        const dialogWidth = Math.max(420, Math.min(700, doc.getElementById('messageText').scrollWidth + 100));
+                        const dialogHeight = Math.max(220, doc.getElementById('content').scrollHeight + 70);
+                        const pMidx = gui.Window.get().x + 0.5 * gui.Window.get().width;
+                        const posX = Math.round(pMidx - 0.5 * dialogWidth);
+                        const posY = Math.round(gui.Window.get().y + 48);
+
+                        cWindows.resizeTo(dialogWidth, dialogHeight);
+                        cWindows.moveTo(posX, posY);
+                        cWindows.show();
+                        cWindows.focus();
+
+                        doc.getElementById('largeFileHelpIcon').addEventListener('click', () => {
+                            _callback('help', { name: 'Git LFS' });
+                        });
+                        doc.getElementById('includeAnywayLink').addEventListener('click', (e) => {
+                            e.preventDefault();
+                            finish(true);
+                            cWindows.close();
+                        });
+                        doc.getElementById('largeFileCloseBtn').addEventListener('click', () => {
+                            finish(false);
+                            cWindows.close();
+                        });
+                        doc.getElementById('openModifiedFilesLink').addEventListener('click', (e) => {
+                            e.preventDefault();
+                            finish(false);
+                            _callback('clicked-status-text');
+                            setTimeout(() => {
+                                if (typeof changed_win !== 'undefined' && changed_win) {
+                                    changed_win.on('closed', () => {
+                                        try { cWindows.close(); } catch (err) {}
+                                    });
+                                }
+                            }, 200);
+                        });
+                    });
+                }
+            );
+        });
+    } catch (err) {
+        console.warn('checkLargeFilesWithoutLfsInRepo error:', err);
+        return true;
+    }
+}
 
 
