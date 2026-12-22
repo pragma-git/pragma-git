@@ -858,20 +858,38 @@ async function _callback( name, event){
         const commitSha = (localState.ciStatus && localState.ciStatus.commitSha) || localState.historyHash;
         const remoteUrl = (localState.ciStatus && localState.ciStatus.repoUrl) || (state.repos && state.repos[state.repoNumber] && state.repos[state.repoNumber].remoteUrl);
         if (commitSha && remoteUrl) {
+            const prevCiStatus = localState.ciStatus;
+            // Immediately show the dotted-square pending CI icon on click
+            localState.ciStatus = {
+                repoUrl: remoteUrl,
+                commitSha: commitSha,
+                status: 'pending',
+                url: (prevCiStatus && prevCiStatus.url) || null,
+                unacquiredCount: 0,
+                lastChecked: Date.now()
+            };
+            updateCiBadge(localState.ciStatus);
             try {
                 const ciProvider = await gitProvider(remoteUrl, true);
                 if (ciProvider && typeof ciProvider.rerunCI === 'function') {
                     const res = await ciProvider.rerunCI(commitSha);
                     if (res && res.ok) {
-                        // Immediately show the dotted-square pending CI icon while GitHub queues the rerun
-                        updateCiBadge({ status: 'pending', url: (localState.ciStatus && localState.ciStatus.url) || null, unacquiredCount: 0 });
-                        await queryCommitCiStatus(true, commitSha);
+                        // Give GitHub a moment to transition the run to queued/in_progress before re-querying
+                        setTimeout(() => queryCommitCiStatus(true, commitSha), 4000);
                     } else {
                         console.warn('rerunCI failed:', res);
+                        if (prevCiStatus) {
+                            localState.ciStatus = prevCiStatus;
+                            updateCiBadge(prevCiStatus);
+                        }
                     }
                 }
             } catch (err) {
                 console.warn('rerunCI error:', err);
+                if (prevCiStatus) {
+                    localState.ciStatus = prevCiStatus;
+                    updateCiBadge(prevCiStatus);
+                }
             }
         }
         break;
