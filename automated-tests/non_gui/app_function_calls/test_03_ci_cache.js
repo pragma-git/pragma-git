@@ -86,6 +86,7 @@ async function runTests() {
         ciCacheFile: testCiCacheFile,
         ciMemoryCache: {},
         ciQueryInProgress: false,
+        lastRenderedCiKey: '',
         localState: {
             mode: 'UNKNOWN',
             historyHash: '',

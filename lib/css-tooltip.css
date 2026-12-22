@@ -46,6 +46,10 @@ body{
 
 [data-tooltip]:before {
   content: attr(data-tooltip);
+  font-size: var(--tooltip_font_size);
+  font-weight: normal;
+  font-style: normal;
+  line-height: normal;
   background: #333;
   color: #eee;
   padding: 8px 12px;

@@ -856,14 +856,19 @@ async function _callback( name, event){
       }
       case 'clicked-ci-rerun': {
         const commitSha = (localState.ciStatus && localState.ciStatus.commitSha) || localState.historyHash;
-        if (commitSha && typeof provider !== 'undefined' && provider && typeof provider.rerunCI === 'function') {
+        const remoteUrl = (localState.ciStatus && localState.ciStatus.repoUrl) || (state.repos && state.repos[state.repoNumber] && state.repos[state.repoNumber].remoteUrl);
+        if (commitSha && remoteUrl) {
             try {
-                const res = await provider.rerunCI(commitSha);
-                if (res && res.ok) {
-                    // Refresh CI status immediately so the badge updates to pending
-                    await queryCommitCiStatus(true, commitSha);
-                } else {
-                    console.warn('rerunCI failed:', res);
+                const ciProvider = await gitProvider(remoteUrl, true);
+                if (ciProvider && typeof ciProvider.rerunCI === 'function') {
+                    const res = await ciProvider.rerunCI(commitSha);
+                    if (res && res.ok) {
+                        // Immediately show the dotted-square pending CI icon while GitHub queues the rerun
+                        updateCiBadge({ status: 'pending', url: (localState.ciStatus && localState.ciStatus.url) || null, unacquiredCount: 0 });
+                        await queryCommitCiStatus(true, commitSha);
+                    } else {
+                        console.warn('rerunCI failed:', res);
+                    }
                 }
             } catch (err) {
                 console.warn('rerunCI error:', err);
@@ -6310,6 +6315,7 @@ async function gitPush( forcePush){
     }
     
     await waitTime( 1000);  
+    localState.ciStatus = null;
     updateCiBadge({ status: 'pending', url: null });
     let pollCount = 0;
     let pollCi = async () => {
@@ -8437,10 +8443,18 @@ function setCachedCiStatus(repoUrl, commitSha, ciData) {
     }
 }
 
+let lastRenderedCiKey = '';
+
 function updateCiBadge(ciData) {
     let badge = document.getElementById('top-titlebar-ci-badge');
     let rerunBadge = document.getElementById('top-titlebar-ci-rerun');
     if (!badge) return;
+
+    const status = (ciData && ciData.status) ? ciData.status : 'none';
+    const unacquired = (ciData && ciData.unacquiredCount) ? ciData.unacquiredCount : 0;
+    const renderKey = `${status}:${unacquired}`;
+    if (renderKey === lastRenderedCiKey) return;
+    lastRenderedCiKey = renderKey;
 
     if (!ciData || ciData.status === 'none' || !ciData.status) {
         badge.style.display = 'none';
@@ -8462,8 +8476,14 @@ function updateCiBadge(ciData) {
 
     if (ciData.status === 'success') {
         badge.className = 'top-titlebar-ci-badge top-titlebar-ci-success tooltip-bottom';
-        badge.innerHTML = '<svg width="34" height="19" viewBox="0 0 34 19"><rect x="0.5" y="0.5" width="31" height="16" rx="3"/><text x="10.25" y="8.5" dominant-baseline="central" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold">C</text><text x="23.5" y="8.5" dominant-baseline="central" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold">I</text></svg>';
-        badge.setAttribute('data-tooltip', 'CI: Passed (click to view)');
+        if ((ciData.unacquiredCount || 0) > 0) {
+            // Wavy border on all 4 sides (offset phase) to indicate partial success
+            badge.innerHTML = '<svg width="34" height="19" viewBox="0 0 34 19"><path d="M 2,1.5 Q 5.5,0 9,1.5 T 16,1.5 T 23,1.5 T 30,1.5 Q 32.5,2 31.5,5 T 31.5,11 T 31,16 Q 28,17.5 24,16 T 17,16 T 10,16 T 3,16 Q 0.5,14.5 1.5,11 T 1.5,5 T 2,1.5 Z"/><text x="10.25" y="9" dominant-baseline="central" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold">C</text><text x="23.5" y="9" dominant-baseline="central" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold">I</text></svg>';
+            badge.setAttribute('data-tooltip', 'CI: Partial — some jobs did not start (click to view)');
+        } else {
+            badge.innerHTML = '<svg width="34" height="19" viewBox="0 0 34 19"><rect x="0.5" y="0.5" width="31" height="16" rx="3"/><text x="10.25" y="8.5" dominant-baseline="central" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold">C</text><text x="23.5" y="8.5" dominant-baseline="central" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold">I</text></svg>';
+            badge.setAttribute('data-tooltip', 'CI: Passed (click to view)');
+        }
     } else if (ciData.status === 'failure') {
         badge.className = 'top-titlebar-ci-badge top-titlebar-ci-failure tooltip-bottom';
         badge.innerHTML = '<svg width="34" height="19" viewBox="0 0 34 19"><g class="ci-piece-left"><path d="M 3.5,0.5 L 16,0.5 L 18,5 L 15,11 L 17,16.5 L 3.5,16.5 A 3,3 0 0 1 0.5,13.5 L 0.5,3.5 A 3,3 0 0 1 3.5,0.5 Z" stroke-linejoin="round"/><text x="10.25" y="8.5" dominant-baseline="central" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold">C</text></g><g class="ci-piece-right" transform="translate(8, 1.2) rotate(7 23.5 8.5)"><path d="M 18.5,0.5 L 28.5,0.5 A 3,3 0 0 1 31.5,3.5 L 31.5,13.5 A 3,3 0 0 1 28.5,16.5 L 19.5,16.5 L 17.5,11 L 20.5,5 L 18.5,0.5 Z" stroke-linejoin="round"/><text x="23.5" y="8.5" dominant-baseline="central" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold">I</text></g></svg>';
@@ -8535,7 +8555,7 @@ async function queryCommitCiStatus(forceRefresh = false, targetSha = null) {
         if (cached.status === 'success' || cached.status === 'failure') {
             updateCiBadge(cached);
         } else if (cached.status === 'pending') {
-            updateCiBadge({ status: 'pending', url: cached.url || null });
+            updateCiBadge({ status: 'pending', url: cached.url || null, unacquiredCount: cached.unacquiredCount || 0 });
         }
     } else if (localState.ciStatus && localState.ciStatus.commitSha !== commitSha) {
         // If active commit changed and is not yet cached, hide badge to prevent displaying previous commit's badge
