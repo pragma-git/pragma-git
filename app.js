@@ -4026,6 +4026,48 @@ function showGitLfsMissingAlert() {
 }
 
 let lastRenderedLfsKey = '';
+const lfsPullInProgressRepos = new Set();
+
+/**
+ * Automatically pulls Git LFS objects once when git-lfs transitions from
+ * missing to installed for a repository (e.g. repo was cloned/opened before
+ * git-lfs was installed, leaving ~130-byte pointer files in the working tree).
+ */
+async function autoPullLfsIfNewlyInstalled(repo) {
+    if (!repo || !repo.localFolder || !repo.lfsPullNeeded) return;
+    const localFolder = repo.localFolder;
+    if (lfsPullInProgressRepos.has(localFolder)) return;
+
+    // Clear flag immediately and guard with in-memory Set so concurrent mode
+    // refreshes or a failed pull cannot trigger an infinite retry loop.
+    lfsPullInProgressRepos.add(localFolder);
+    repo.lfsPullNeeded = false;
+    saveSettings();
+
+    try {
+        try {
+            // Ensure LFS smudge/clean filters are configured in this repo
+            await simpleGit(localFolder).raw(['lfs', 'install', '--local']);
+        } catch (installErr) {
+            console.warn('git lfs install --local warning:', installErr);
+        }
+        await simpleGit(localFolder).raw(['lfs', 'pull']);
+        console.log('Auto-pulled Git LFS files for', localFolder);
+        if (typeof updateChangedListWindow === 'function') {
+            await updateChangedListWindow();
+        }
+    } catch (err) {
+        console.warn('Auto git lfs pull failed:', err);
+        displayLongAlert(
+            'Git LFS Pull Failed',
+            'Git LFS is now installed, but automatic <code>git lfs pull</code> failed:<br><br><code>' +
+            String(err && err.message ? err.message : err) + '</code>',
+            'warning'
+        );
+    } finally {
+        lfsPullInProgressRepos.delete(localFolder);
+    }
+}
 
 async function updateLfsBadge() {
     const badgeEl = document.getElementById('top-titlebar-lfs-badge');
@@ -4082,6 +4124,16 @@ async function updateLfsBadge() {
     }
 
     localState.lfsMissing = !lfsInstalled;
+    // Persist when git-lfs is missing so we only auto-run `git lfs pull` after
+    // observing a missing -> installed transition (never on routine pulls).
+    if (!lfsInstalled) {
+        if (!repo.lfsPullNeeded) {
+            repo.lfsPullNeeded = true;
+            saveSettings();
+        }
+    } else if (repo.lfsPullNeeded) {
+        autoPullLfsIfNewlyInstalled(repo);
+    }
     const renderKey = `${localFolder}:${lfsInstalled ? 'ok' : 'missing'}`;
     if (lastRenderedLfsKey === renderKey && badgeEl.style.display === 'inline-block') {
         return;
