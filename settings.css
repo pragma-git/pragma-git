@@ -65,6 +65,27 @@ table#outer_table {
     display: flex;
 }
 
+.toolWrapper{
+    gap: 20px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+}
+
+.toolGroupPro{
+    display: inline-flex;
+    align-items: flex-end;
+    margin-left: 16px;
+}
+
+.toolGroupLabel{
+    color: var(--dim-text);
+    font-size: 1.17em;
+    font-weight: bold;
+    margin-right: 8px;
+    padding-bottom: 4px;
+    user-select: none;
+}
+
 .tab-button {
 
     letter-spacing: 2px;

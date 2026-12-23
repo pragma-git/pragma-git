@@ -12,13 +12,18 @@
 * **SSH Folder Integration (`ssh_folder/ssh-folder-lib.js`)**: Cross-platform SSH file/folder helpers (`fs_existsSync`, `fs_mkdir`, `sshGet`, `sshPut`, `sshLs`, `sshTestLogin`, `generateLocalSshKey`). On Windows, uses Git Bash executable detection and native `cmd.exe /k ssh ...` for interactive terminal sessions.
 * **SSH Server File Browser (`sshFileBrowser.html`, `sshFileBrowser.js`)**: Remote file browser with folder navigation, `sshGet`/`sshPut` auto-sync via `chokidar` for external editors, and awareness of built-in `pragma-merge` editor.
 * **Diff & Merge Engine (`merge/pragma-merge.js`, `merge/pragma-merge.html`, `pragma-merge`)**: Built-in 2-way/3-way diff/merge tool supporting local and remote SSH files.
-* **Settings & .gitignore Editor (`settings.html`, `settings.js`, `edit_ignore.html`)**: Repository/Branch/Software configuration and remote/local `.gitignore` editing via `sshGet`/`sshPut` and in-process `simpleGit`.
+* **Settings, .gitignore & .gitattributes Editors (`settings.html`, `settings.js`, `edit_ignore.html`, `edit_attributes.html`, `lib/gitattributesHelper.js`)**: Repository/Branch/Software configuration and remote/local `.gitignore` and `.gitattributes` (Git LFS) editing via `sshGet`/`sshPut` and in-process `simpleGit`.
 * **Application Core & State (`app.html`, `app.js`)**: Main window, event loop, repository status polling, and state management.
 * **Testing Suites (`automated-tests/`)**: Non-GUI tests (`automated-tests/non_gui/`) with ephemeral SSH servers (`ssh_test_server.sh`, `ssh_test_server.js`) and CDP-based UI tests (`automated-tests/ui/`).
 
 ---
 
 ### 📋 Current Status & Tasks
+* **Settings `Attributes (LFS)` (.gitattributes) Tab & Editor**:
+  - Reordered Settings Repository tool tabs in `settings.html`, `settings.css`, and `HELP/Settings.html` into two visually separated rounded tab groups (`Software (this repo)` → `Clone` → `Add Repo` → `Remote`, then spaced muted-grey `Pro:` label + `Ignore` → `Attributes (LFS)`).
+  - Added `#gitAttributesDiv` (`Attributes (LFS)` tab) with `.gitattributes` preview (`#gitattributesText`), Git LFS status summary (`#gitattributesLfsStatus`), and `openGitattributesEditor()` in `settings.js` (with live repo table LFS badge refresh via `refreshCurrentRepoLfsBadge()` and comment-safe `hasLfsRule()`).
+  - Created `lib/gitattributesHelper.js` and `edit_attributes.html` (window registered in `app.js` as `gitattributes_win` / `localState.gitattributesWindow`) with quick-add rule presets (`lfs`, `binary`, `text-auto`, `text-lf`, `text-crlf`, `export-ignore`), debounced local/SSH save & live `git check-attr -a` + `git lfs ls-files` preview, large non-LFS file shortcuts, `Renormalize` (`git add --renormalize .`), and `Reset`.
+  - Updated `listChanged.js` (`lfsTrackLink`) to close `Git-attributes Editor` if open and refresh Settings' `.gitattributes` preview/LFS badge; added `HELP/Git-attributes Editor.html` and `automated-tests/non_gui/app_function_calls/test_07_gitattributes_editor.js` (7/7 app function suites passing).
 * **Repository Alias & Rename**:
   - Added `repoState.alias` (defaulting to `''` via `setting(repoStateIn.alias, '')` for backward compatibility with old settings files) and `getRepoDisplayName()` / `refreshRepoDisplayNames()` in `app.js`.
   - Updated `app.js` titlebar (`_setMode`) and repo/recent-repos menus to display the alias instead of the folder basename when set.

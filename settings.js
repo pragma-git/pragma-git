@@ -727,6 +727,9 @@ async function _callback( name, event){
                     document.getElementById('gitignoreText').innerText = fs.readFileSync(ignoreFileName);
                     
                 }
+
+                // Update displayed .gitattributes
+                await refreshGitattributesTab(repoFolder, repoKey);
                 
                 // Update starred button
                 await updateStarredButton();
@@ -2329,6 +2332,8 @@ function showGitLfsMissingDialog() {
     }
 }
 
+const { hasLfsRule } = require('./lib/gitattributesHelper.js');
+
 /**
  * Returns true if the local repository has Git LFS configured in .gitattributes.
  */
@@ -2338,10 +2343,175 @@ function isRepoLfsEnabled(localFolder) {
         const gitattributesPath = path.join(localFolder, '.gitattributes');
         if (!fs.existsSync(gitattributesPath)) return false;
         const content = fs.readFileSync(gitattributesPath, 'utf8');
-        return /filter=lfs\b/.test(content);
+        return hasLfsRule(content);
     } catch (e) {
         return false;
     }
+}
+
+/**
+ * Creates a styled SVG LFS badge span (with warning state if git-lfs is missing).
+ */
+function createLfsBadgeElement() {
+    const lfsInstalled = isGitLfsInstalled();
+    let lfsSpan = document.createElement('span');
+    lfsSpan.className = lfsInstalled ? 'lfs-badge' : 'lfs-badge lfs-badge-warning';
+    lfsSpan.title = lfsInstalled
+        ? 'Git LFS is enabled for this repository'
+        : 'Repo uses Git LFS, but git-lfs is not installed. Click for instructions.';
+    if (!lfsInstalled) {
+        lfsSpan.onclick = function(e) {
+            e.stopPropagation();
+            showGitLfsMissingDialog();
+        };
+    }
+    lfsSpan.innerHTML = '<svg width="26" height="15" viewBox="0 0 26 15" xmlns="http://www.w3.org/2000/svg"><rect x="0.5" y="0.5" width="25" height="14" rx="3"/><text x="13" y="10.5" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="8.5" font-weight="600" letter-spacing="0.3">LFS</text></svg>';
+    return lfsSpan;
+}
+
+/**
+ * Updates the Git LFS status summary shown inside the Lfs (.gitattributes) tool tab.
+ */
+function updateGitattributesLfsStatus(content) {
+    const statusEl = document.getElementById('gitattributesLfsStatus');
+    if (!statusEl) return;
+    const hasLfs = hasLfsRule(content || '');
+    const lfsInstalled = isGitLfsInstalled();
+    statusEl.innerHTML = '';
+    if (hasLfs && lfsInstalled) {
+        statusEl.className = 'green';
+        statusEl.textContent = 'Git LFS active in .gitattributes';
+    } else if (hasLfs && !lfsInstalled) {
+        statusEl.className = 'red';
+        const link = document.createElement('a');
+        link.href = '#';
+        link.textContent = 'Git LFS configured, but git-lfs is not installed (click for instructions)';
+        link.onclick = function(e) {
+            e.preventDefault();
+            showGitLfsMissingDialog();
+        };
+        statusEl.appendChild(link);
+    } else {
+        statusEl.className = '';
+        statusEl.style.color = 'var(--dim-text)';
+        statusEl.textContent = lfsInstalled
+            ? 'No LFS rules configured (git-lfs installed)'
+            : 'No LFS rules configured (git-lfs not installed)';
+    }
+}
+
+/**
+ * Loads .gitattributes (local or SSH) and updates the Lfs tab preview and status.
+ */
+async function refreshGitattributesTab(repoFolder, repoKey) {
+    const textEl = document.getElementById('gitattributesText');
+    if (textEl) textEl.innerText = '';
+
+    let currentRepo = (global.state && global.state.repos) ? global.state.repos[global.state.repoNumber] : null;
+    if (!repoFolder && currentRepo) {
+        repoFolder = currentRepo.localFolder;
+    }
+    if (repoKey === undefined && currentRepo) {
+        repoKey = currentRepo.sshKey || '';
+    }
+    if (!repoFolder) {
+        updateGitattributesLfsStatus('');
+        return '';
+    }
+
+    let content = '';
+    try {
+        let sep = repoFolder.startsWith('ssh:') ? '/' : pathsep;
+        let attributesFileName = repoFolder + sep + '.gitattributes';
+        if (await fs_existsSync(attributesFileName, repoKey)) {
+            if (repoFolder.startsWith('ssh:')) {
+                attributesFileName = await sshGet(repoFolder, '.gitattributes');
+            }
+            content = fs.readFileSync(attributesFileName, 'utf8');
+            if (textEl) textEl.innerText = content;
+        }
+    } catch (err) {
+        console.warn('Error loading .gitattributes:', err);
+    }
+
+    updateGitattributesLfsStatus(content);
+    return content;
+}
+
+/**
+ * Refreshes the LFS badge in the Repository table and System Info for the active repository.
+ */
+function refreshCurrentRepoLfsBadge(contentOverride) {
+    try {
+        const repoIndex = state.repoNumber;
+        const currentRepo = state.repos && state.repos[repoIndex];
+        if (!currentRepo) return;
+
+        const hasLfs = (typeof contentOverride === 'string')
+            ? hasLfsRule(contentOverride)
+            : isRepoLfsEnabled(currentRepo.localFolder);
+
+        const radioEl = document.getElementById(String(repoIndex));
+        const row = radioEl ? radioEl.closest('tr') : null;
+        const lfsCell = row ? row.querySelector('td.lfsCol') : null;
+        if (lfsCell) {
+            lfsCell.innerHTML = '';
+            if (hasLfs) {
+                lfsCell.appendChild(createLfsBadgeElement());
+            }
+        }
+
+        if (typeof contentOverride === 'string') {
+            updateGitattributesLfsStatus(contentOverride);
+        }
+        if (typeof updateProjectFolderInfo === 'function') {
+            updateProjectFolderInfo();
+        }
+    } catch (err) {
+        console.warn('Error refreshing LFS badge:', err);
+    }
+}
+
+/**
+ * Opens the standalone .gitattributes Editor window (single-instance per Settings window).
+ */
+function openGitattributesEditor() {
+    if (localState.gitattributesWindow == true) {
+        if (opener && opener.gitattributes_win) {
+            opener.gitattributes_win.focus();
+        }
+        return;
+    }
+
+    let editorSize = (opener && opener.getSensibleWindowSize) ? opener.getSensibleWindowSize(1000, 1150) : { width: 1000, height: 1150 };
+    nw.Window.open(
+        'edit_attributes.html',
+        { id: 'gitattributesWindowId', show: false, width: editorSize.width, height: editorSize.height },
+        win => win.on('loaded', () => {
+            opener.showWindow(win);
+            opener.updateWindowMenu('Git-attributes Editor', 'gitattributes_win');
+            opener.gitattributes_win = win;
+            localState.gitattributesWindow = true;
+
+            win.on('close', function() {
+                localState.gitattributesWindow = false;
+                opener.fixNwjsBug7973(win);
+            });
+
+            win.on('closed', function() {
+                win = null;
+                localState.gitattributesWindow = false;
+            });
+
+            nw.Window.get().on('close', function() {
+                this.hide();
+                if (win !== null) {
+                    try { win.close(true); } catch (e) {}
+                }
+                this.close(true);
+            });
+        })
+    );
 }
 
 async function generateRepoTable(document, table, data) {
@@ -2560,20 +2730,7 @@ async function generateRepoTable(document, table, data) {
             cell = row.insertCell();
             cell.setAttribute("class", 'lfsCol');
             if (isRepoLfsEnabled(element.localFolder)) {
-                const lfsInstalled = isGitLfsInstalled();
-                let lfsSpan = document.createElement('span');
-                lfsSpan.className = lfsInstalled ? 'lfs-badge' : 'lfs-badge lfs-badge-warning';
-                lfsSpan.title = lfsInstalled
-                    ? 'Git LFS is enabled for this repository'
-                    : 'Repo uses Git LFS, but git-lfs is not installed. Click for instructions.';
-                if (!lfsInstalled) {
-                    lfsSpan.onclick = function(e) {
-                        e.stopPropagation();
-                        showGitLfsMissingDialog();
-                    };
-                }
-                lfsSpan.innerHTML = '<svg width="26" height="15" viewBox="0 0 26 15" xmlns="http://www.w3.org/2000/svg"><rect x="0.5" y="0.5" width="25" height="14" rx="3"/><text x="13" y="10.5" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="8.5" font-weight="600" letter-spacing="0.3">LFS</text></svg>';
-                cell.appendChild(lfsSpan);
+                cell.appendChild(createLfsBadgeElement());
             }
             
             //

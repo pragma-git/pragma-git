@@ -220,10 +220,11 @@
       <a class="settings-nav-item" href="#RepositoryTableSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('RepositoryTableSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">The "Repository table"</a>
       <a class="settings-nav-item" href="#RepositoryToolsSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('RepositoryToolsSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">The Repository Tools</a>
       <a class="settings-nav-item settings-nav-subitem" href="#thisRepoSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('thisRepoSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Tools: Software (this repo)</a>
-      <a class="settings-nav-item settings-nav-subitem" href="#gitIgnoreSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('gitIgnoreSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Tools: Ignore</a>
       <a class="settings-nav-item settings-nav-subitem" href="#cloneSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('cloneSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Tools: Clone</a>
       <a class="settings-nav-item settings-nav-subitem" href="#addSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('addSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Tools: Add Repo</a>
       <a class="settings-nav-item settings-nav-subitem" href="#remoteSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('remoteSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Tools: Remote</a>
+      <a class="settings-nav-item settings-nav-subitem" href="#gitIgnoreSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('gitIgnoreSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Tools: Ignore</a>
+      <a class="settings-nav-item settings-nav-subitem" href="#gitAttributesSection" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('gitAttributesSection'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Tools: Attributes (LFS)</a>
       <a class="settings-nav-item" href="#AboutRemoteRepos" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); this.classList.add('active'); var t=document.getElementById('AboutRemoteRepos'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">About Remote Repos</a>
 
       <a class="settings-nav-group" style="display:block; text-decoration:none; cursor:pointer;" href="#BranchTab" onclick="document.querySelectorAll('#settings-help-sidebar .settings-nav-item').forEach(function(e){e.classList.remove('active')}); var t=document.getElementById('BranchTab'); if(t) t.scrollIntoView({behavior:'smooth',block:'start'}); return false;">Branch</a>
@@ -345,10 +346,12 @@
 <h3 id="thisRepoSection">Tools: Software (this repo)</h3>
 <div class="buttonWrapper" style="margin: 6px 0 10px 0;">
     <button class="tab-button-small active" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('thisRepoSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software (this repo)</button>
-    <button class="tab-button-small" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
     <button class="tab-button-small" onclick="var el=document.getElementById('cloneSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Clone</button>
     <button class="tab-button-small" onclick="var el=document.getElementById('addSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Add Repo</button>
     <button class="tab-button-small" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('remoteSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Remote</button>
+    <span style="color: var(--dim-text); font-size: 1.17em; font-weight: bold; margin-left: 24px; margin-right: 6px; vertical-align: middle;">Pro:</span>
+    <button class="tab-button-small" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
+    <button class="tab-button-small" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('gitAttributesSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Attributes (LFS)</button>
 </div>  
      
     <div class="indent" id ="softwareSection">
@@ -416,46 +419,16 @@
 </div>
 <div class="help-col-card">
 
-<div id="gitIgnoreSection"></div>
-<h3>Tools: Ignore</h3>
-<div class="buttonWrapper" style="margin: 6px 0 10px 0;">
-    <button class="tab-button-small" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('thisRepoSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software (this repo)</button>
-    <button class="tab-button-small active" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
-    <button class="tab-button-small" onclick="var el=document.getElementById('cloneSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Clone</button>
-    <button class="tab-button-small" onclick="var el=document.getElementById('addSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Add Repo</button>
-    <button class="tab-button-small" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('remoteSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Remote</button>
-</div>
-    
-        
-        <dt><h4>Ignore </h4></dt> 
-     
-            <dd>
-    
-            <p>This tab shows the .gitignore file, which is used to stop new files (matching a pattern) from being added to the selected repository.  
-            It can be viewed as a filter against files that change by theirselves when you develop.  This could
-            for instance be compiled files, log files, or automatically generated backup files</p>
-            
-            <p> <button>Edit .gitignore</button> opens a special editor for .gitignore files, that aids in creating and modifying the filter conditions</p>
-            </dd>  
-        
-            <br>
-            <br>
-
-
-
-
-</div>
-
-<div class="help-col-card">
-
 <div id="cloneSection"></div>
 <h3>Tools: Clone</h3>
 <div class="buttonWrapper" style="margin: 6px 0 10px 0;">
     <button class="tab-button-small" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('thisRepoSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software (this repo)</button>
-    <button class="tab-button-small" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
     <button class="tab-button-small active" onclick="var el=document.getElementById('cloneSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Clone</button>
     <button class="tab-button-small" onclick="var el=document.getElementById('addSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Add Repo</button>
     <button class="tab-button-small" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('remoteSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Remote</button>
+    <span style="color: var(--dim-text); font-size: 1.17em; font-weight: bold; margin-left: 24px; margin-right: 6px; vertical-align: middle;">Pro:</span>
+    <button class="tab-button-small" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
+    <button class="tab-button-small" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('gitAttributesSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Attributes (LFS)</button>
 </div>
                          
     
@@ -654,10 +627,12 @@
 <h3>Tools: Add Repo</h3>
 <div class="buttonWrapper" style="margin: 6px 0 10px 0;">
     <button class="tab-button-small" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('thisRepoSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software (this repo)</button>
-    <button class="tab-button-small" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
     <button class="tab-button-small" onclick="var el=document.getElementById('cloneSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Clone</button>
     <button class="tab-button-small active" onclick="var el=document.getElementById('addSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Add Repo</button>
     <button class="tab-button-small" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('remoteSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Remote</button>
+    <span style="color: var(--dim-text); font-size: 1.17em; font-weight: bold; margin-left: 24px; margin-right: 6px; vertical-align: middle;">Pro:</span>
+    <button class="tab-button-small" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
+    <button class="tab-button-small" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('gitAttributesSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Attributes (LFS)</button>
 </div>
         
             <p>Pragma-git allows you to add an existing repository or initialize a new Git repository, either from a <b>local folder</b> on your computer or from a <b>server folder</b> over SSH.</p>
@@ -808,10 +783,12 @@
 <h3>Tools: Remote</h3>
 <div class="buttonWrapper" style="margin: 6px 0 10px 0;">
     <button class="tab-button-small" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('thisRepoSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software (this repo)</button>
-    <button class="tab-button-small" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
     <button class="tab-button-small" onclick="var el=document.getElementById('cloneSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Clone</button>
     <button class="tab-button-small" onclick="var el=document.getElementById('addSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Add Repo</button>
     <button class="tab-button-small active" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('remoteSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Remote</button>
+    <span style="color: var(--dim-text); font-size: 1.17em; font-weight: bold; margin-left: 24px; margin-right: 6px; vertical-align: middle;">Pro:</span>
+    <button class="tab-button-small" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
+    <button class="tab-button-small" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('gitAttributesSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Attributes (LFS)</button>
 </div>
         
         
@@ -1033,6 +1010,59 @@
 
 
 
+</div>
+
+<div class="help-col-card">
+
+<div id="gitIgnoreSection"></div>
+<h3>Tools: Ignore</h3>
+<div class="buttonWrapper" style="margin: 6px 0 10px 0;">
+    <button class="tab-button-small" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('thisRepoSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software (this repo)</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('cloneSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Clone</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('addSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Add Repo</button>
+    <button class="tab-button-small" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('remoteSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Remote</button>
+    <span style="color: var(--dim-text); font-size: 1.17em; font-weight: bold; margin-left: 24px; margin-right: 6px; vertical-align: middle;">Pro:</span>
+    <button class="tab-button-small active" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
+    <button class="tab-button-small" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('gitAttributesSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Attributes (LFS)</button>
+</div>
+
+        <dt><h4>Ignore</h4></dt>
+
+            <dd>
+            <p>This tab shows the <code>.gitignore</code> file, which is used to stop new files (matching a pattern) from being added to the selected repository.
+            It can be viewed as a filter against files that change by themselves when you develop. This could
+            for instance be compiled files, log files, or automatically generated backup files.</p>
+
+            <p><button>Edit .gitignore</button> opens a special editor for <code>.gitignore</code> files that aids in creating and modifying the filter conditions.</p>
+            </dd>
+
+            <br>
+</div>
+
+<div class="help-col-card">
+
+<div id="gitAttributesSection"></div>
+<h3>Tools: Attributes (LFS)</h3>
+<div class="buttonWrapper" style="margin: 6px 0 10px 0;">
+    <button class="tab-button-small" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('thisRepoSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Software (this repo)</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('cloneSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Clone</button>
+    <button class="tab-button-small" onclick="var el=document.getElementById('addSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Add Repo</button>
+    <button class="tab-button-small" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('remoteSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Remote</button>
+    <span style="color: var(--dim-text); font-size: 1.17em; font-weight: bold; margin-left: 24px; margin-right: 6px; vertical-align: middle;">Pro:</span>
+    <button class="tab-button-small" style="border-top-left-radius: 10px;" onclick="var el=document.getElementById('gitIgnoreSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Ignore</button>
+    <button class="tab-button-small active" style="border-top-right-radius: 10px;" onclick="var el=document.getElementById('gitAttributesSection'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'});">Attributes (LFS)</button>
+</div>
+
+        <dt><h4>Attributes (LFS)</h4></dt>
+
+            <dd>
+            <p>This tab shows the repository's <code>.gitattributes</code> file and Git LFS status.
+            <code>.gitattributes</code> configures Git LFS tracking rules (<code>filter=lfs</code>) as well as binary handling and line-ending normalization.</p>
+
+            <p><button>Edit .gitattributes</button> opens the dedicated <code>.gitattributes</code> &amp; Git LFS editor with quick-add presets, live file-matching preview, large-file detection, and <b>Renormalize</b> support for already tracked files.</p>
+            </dd>
+
+            <br>
 </div>
 
 <div class="help-col-card">

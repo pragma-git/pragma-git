@@ -1,0 +1,110 @@
+<link rel="stylesheet" type="text/css" href="help_common.css" />
+<style>
+    .help-doc td,
+    .help-doc th {
+        border: 1px solid var(--help-card-border);
+        padding: 8px 12px;
+        text-align: left;
+    }
+
+    .help-doc table {
+        border-collapse: collapse;
+        width: 100%;
+        margin: 8px 0 4px 0;
+    }
+
+    .help-doc img {
+        filter: invert(0%);
+    }
+
+    .help-doc img[src="../images/find_hover.png"],
+    .help-doc img[src="../images/find_black.png"] {
+        filter: invert(var(--image-invert));
+    }
+
+    .help-doc blockquote {
+        margin: 8px 0;
+        padding: 8px 12px;
+        border-left: 3px solid var(--header-color);
+        background: var(--help-code-bg);
+        border-radius: 0 4px 4px 0;
+    }
+</style>
+
+<div class="help-doc">
+    <div class="help-card">
+        <h2>The Pragma-git .gitattributes &amp; Git LFS Editor</h2>
+        <p>
+            The <code>.gitattributes</code> file defines path-specific Git behavior such as <b>Git LFS</b> tracking, binary file handling, and line-ending normalization.
+            Pragma-git includes an editor with a live preview so you can immediately verify which repository files match each rule.
+        </p>
+        <ul>
+            <li><b>Quick-add rule bar</b>: Enter a file pattern (for example <code>*.psd</code>, <code>*.zip</code>, or <code>assets/**</code>), pick a preset (such as <b>Git LFS</b>, <b>Binary</b>, or <b>Text (LF)</b>), and click <button>Add rule</button>.</li>
+            <li><b>.gitattributes editor field</b>: Edit rules directly with live preview updates.</li>
+            <li><button>Reset</button>: Restores <code>.gitattributes</code> to its state before the editor was opened and unstages any renormalized index changes.</li>
+            <li>
+                <button>Renormalize <img height="12" width="12" src="../images/warning.png"></button>:
+                Re-applies <code>.gitattributes</code> rules (including Git LFS filters and line-ending rules) to files that are already tracked in the repository.
+            </li>
+            <li><b>Preview</b>: Shows Git LFS availability, files matched by <code>filter=lfs</code> (and whether they are already stored in LFS or need Renormalize), large local files (&ge; 10 MB) not yet tracked by LFS, other attribute matches, and currently modified/staged files.</li>
+        </ul>
+    </div>
+
+    <div class="help-card">
+        <h2>Common .gitattributes rules</h2>
+        <p>
+            Full Git documentation:
+            <a href="https://git-scm.com/docs/gitattributes" onclick="require('nw.gui').Shell.openExternal(this.href);return false;">https://git-scm.com/docs/gitattributes</a>
+        </p>
+
+        <table>
+            <tr>
+                <th>Example rule</th>
+                <th>Effect</th>
+            </tr>
+            <tr>
+                <td><code>*.psd filter=lfs diff=lfs merge=lfs -text</code></td>
+                <td>Track all <code>.psd</code> files with <b>Git LFS</b> (replaces large binary blobs with lightweight LFS pointers).</td>
+            </tr>
+            <tr>
+                <td><code>*.png binary</code></td>
+                <td>Treat matching files as binary (disables text diff, text merge, and line-ending conversion).</td>
+            </tr>
+            <tr>
+                <td><code>* text=auto</code></td>
+                <td>Automatically detect text files and normalize line endings to LF in the repository.</td>
+            </tr>
+            <tr>
+                <td><code>*.sh text eol=lf</code></td>
+                <td>Force Unix LF line endings on checkout for shell scripts (even on Windows).</td>
+            </tr>
+            <tr>
+                <td><code>*.bat text eol=crlf</code></td>
+                <td>Force Windows CRLF line endings on checkout for batch scripts.</td>
+            </tr>
+            <tr>
+                <td><code># This is a comment</code></td>
+                <td>A comment line starting with <code>#</code>.</td>
+            </tr>
+        </table>
+    </div>
+
+    <div class="help-card">
+        <h2>Already tracked files &amp; Renormalize</h2>
+        <p>
+            Adding a new rule to <code>.gitattributes</code> (such as <code>filter=lfs</code> or <code>eol=lf</code>) automatically applies to newly added or modified files,
+            but does <b>not</b> retroactively re-filter files that are already tracked in Git's index.
+        </p>
+        <p>
+            Clicking <button>Renormalize <img height="12" width="12" src="../images/warning.png"></button> runs:
+        </p>
+        <blockquote>
+            <code>git add --renormalize .</code>
+        </blockquote>
+        <ul>
+            <li>Already-tracked files whose <code>.gitattributes</code> rules changed are re-filtered and staged for the next commit (for example, converting them into Git LFS pointers).</li>
+            <li><b>History is not rewritten</b>: Earlier commits stay untouched, so this operation is safe and does not require a force push.</li>
+            <li><b>Reset</b> restores <code>.gitattributes</code> and runs <code>git reset</code> to undo any staged renormalize changes before committing.</li>
+        </ul>
+    </div>
+</div>

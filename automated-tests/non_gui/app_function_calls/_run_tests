@@ -71,6 +71,10 @@ function print_suite_description() {
             echo "   Tests SSH File Browser awareness of Pragma-git's built-in pragma-merge editor."
             echo "   Verifies close-warning suppression, auto-removal on editor close, and Windows SSH path stripping."
             ;;
+        test_07_gitattributes_editor.js)
+            echo "   Tests .gitattributes helper logic, live git check-attr parsing, and Settings Lfs tab structure."
+            echo "   Verifies rule formatting, comment-safe LFS detection, chunking, and tab order."
+            ;;
     esac
 }
 

@@ -255,6 +255,7 @@ var isPaused = false; // Stop timer. In console, type :  isPaused = true
         
         // Windows opened from Settings
         var gitignore_win;
+        var gitattributes_win;
         var createRemote_win;
         var showJsonInPopup_win
         
@@ -275,6 +276,7 @@ var isPaused = false; // Stop timer. In console, type :  isPaused = true
            'Pragma-merge': 'merge_win',
            'SSH': 'ssh_file_browser_win',
            'Git-ignore': 'gitignore_win' ,
+           'Git-attributes': 'gitattributes_win' ,
            'Create': 'createRemote_win' ,
            'Help': 'help_win',
            'JSON': 'showJsonInPopup_win'        
@@ -355,6 +357,7 @@ var isPaused = false; // Stop timer. In console, type :  isPaused = true
         
         // Windows opened from Settings
         localState.gitignoreWindow = false; // True when Gitignore window is open
+        localState.gitattributesWindow = false; // True when Gitattributes window is open
         localState.gitCreateRemoteRepoWindow = {};
         localState.gitCreateRemoteRepoWindow.open = false; // True when Create Remote Repo window is open
         localState.gitCreateRemoteRepoWindow.data = {}; // True when Create Remote Repo window is open

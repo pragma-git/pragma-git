@@ -1,0 +1,797 @@
+<html>
+    <head>
+        <title>Git-attributes Editor</title> <!-- NOTE : Don't edit title without updating listChanged.js which uses this title to close this editor -->
+        <script src="ssh_folder/ssh-folder-lib.js"></script>
+
+        <link rel="stylesheet" type="text/css" href="color_styles.css" />
+        <link rel="stylesheet" type="text/css" href="settings.css" />
+        <link rel="stylesheet" type="text/css" href="node_modules/css-spinners/dist/round/round.css" />
+    </head>
+
+    <style>
+        body {
+            font-family: Arial;
+            font-size: 11pt;
+            background: var(--body-background);
+            color: var(--body-text);
+        }
+
+        #outer-content {
+            margin: 20px;
+        }
+
+        textarea {
+            line-height: 1.25;
+            color: var(--body-text);
+            border-width: thin;
+            background-color: var(--input-background);
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        input, select {
+            color: var(--body-text);
+            border-width: thin;
+            background-color: var(--input-background);
+        }
+
+        input, label, select {
+            font-size: 9pt;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 4px;
+        }
+
+        a {
+            color: var(--link-color);
+        }
+
+        .green {
+            color: var(--green-text);
+        }
+
+        .red {
+            color: var(--red-text);
+        }
+
+        .dim-text {
+            color: var(--dim-text);
+        }
+
+        .quick-add-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        .quick-add-row input[type="text"] {
+            flex: 1 1 200px;
+            padding: 4px 6px;
+        }
+
+        .quick-add-row select {
+            flex: 0 1 250px;
+            padding: 4px 6px;
+        }
+
+        .lfs-status-banner {
+            padding: 8px 12px;
+            border-radius: 4px;
+            margin-bottom: 12px;
+            font-size: 12px;
+            border: 1px solid var(--border-color, #888);
+        }
+
+        .preview-section {
+            margin-bottom: 14px;
+        }
+
+        .preview-section h3 {
+            margin: 10px 0 4px 0;
+            font-size: 13px;
+        }
+
+        .preview-list {
+            font-family: monospace;
+            font-size: 12px;
+            margin: 4px 0 8px 0;
+            max-height: 220px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-all;
+            line-height: 1.45;
+        }
+
+        .preview-row {
+            padding: 1px 0;
+        }
+
+        .tag-lfs {
+            color: var(--green-text);
+            font-weight: bold;
+        }
+
+        .tag-warn {
+            color: #d97706;
+            font-weight: bold;
+        }
+
+        .tag-info {
+            color: var(--dim-text);
+        }
+
+        .linkLike {
+            color: var(--link-color);
+            cursor: pointer;
+            text-decoration: underline;
+            margin-left: 8px;
+        }
+
+        img[src="images/warning.png"] {
+            filter: invert(0%);
+        }
+    </style>
+
+    <body id='body' class='light'>
+        <!-- Dark mode on/off, zoom -->
+        <script>
+            var gui = require('nw.gui');
+            var state = global.state;
+            var localState = global.localState;
+            var win;
+
+            if (localState && localState.dark) {
+                document.body.classList.remove('light');
+                document.body.classList.add('dark');
+            }
+            window.document.body.style.zoom = (state && state.zoom) || 1;
+        </script>
+
+        <!-- Add find -->
+        <script src="node_modules/findinnw/dist/find-in-nw.js"></script>
+        <script src="extend_find-in-nw.js"></script>
+        <script>
+            findInNw.initialize();
+            extendFindInNw();
+        </script>
+
+        <!-- HTML -->
+        <div id="outer-content" style="width: auto;">
+            <div id="inner-content">
+
+                <img id="find-icon" style='vertical-align:middle;float: right' height="17" width="17"
+                    onclick="findInNw.showSearchBox();"
+                    onmouseover="document.getElementById('find-icon').src='images/find_hover.png'"
+                    onmouseout="document.getElementById('find-icon').src='images/find_black.png'"
+                    src="images/find_black.png">
+
+                <h2 id="header_Settings">.gitattributes &amp; Git LFS Editor
+                    <!-- HELP HERE -->
+                    <img id="about-icon" style='vertical-align:middle;float: right;position:relative; right: 20px' height="17" width="17"
+                        onclick="let evt = {}; evt.name='Git-attributes Editor'; opener.opener._callback('help', evt);"
+                        onmouseover="document.getElementById('about-icon').src='images/questionmark_hover.png'"
+                        onmouseout="document.getElementById('about-icon').src='images/questionmark_black.png'"
+                        src="images/questionmark_black.png">
+                </h2>
+
+                <hr>
+
+                <!-- Busy spinner -->
+                <div id="spinner" class="spin-round warning" style="left:45%; top:150px; visibility:collapse;"></div>
+
+                <!-- Quick-add helper -->
+                <div class="quick-add-row">
+                    <input type="text" id="quickPattern" placeholder="Pattern, e.g. *.psd, *.zip, assets/**, *" onkeydown="if (event.key === 'Enter') { event.preventDefault(); addQuickRule(); }">
+                    <select id="quickPreset">
+                        <option value="lfs">Git LFS (filter=lfs diff=lfs merge=lfs -text)</option>
+                        <option value="binary">Binary (-text -diff -merge)</option>
+                        <option value="text-auto">Text (auto EOL)</option>
+                        <option value="text-lf">Text (LF)</option>
+                        <option value="text-crlf">Text (CRLF)</option>
+                        <option value="export-ignore">Export ignore</option>
+                    </select>
+                    <button type="button" onclick="addQuickRule()">Add rule</button>
+                </div>
+
+                <!-- .gitattributes file editor -->
+                <div>
+                    <label for="attributesFile">.gitattributes file:</label>
+                    <textarea id="attributesFile" placeholder="Write .gitattributes rules here (e.g. *.psd filter=lfs diff=lfs merge=lfs -text)" style="height:260px; font-family:monospace" oninput="onAttributesInput()"></textarea><br><br>
+
+                    <!-- Button row -->
+                    <button style="float: right; margin-left: 20px" onclick="renormalizeGitIndex()">
+                        Renormalize <img height="12" width="12" src="images/warning.png">
+                    </button>
+
+                    <button style="float: left;" onclick="resetGitAttributes()">Reset</button><br><br>
+
+                    <br>
+                    <!-- Warning text -->
+                    <div style="border: thin; border-style: dashed; padding: 12px;">
+                        <img height="15" width="15" src="images/warning.png">
+                        Attribute and Git LFS rules only take effect on newly added or modified files.
+                        "Renormalize" re-applies <code>.gitattributes</code> rules (such as LFS filtering and line endings) to already tracked files in the index (<code>git add --renormalize .</code>).
+                        Existing commits in history are not rewritten.
+                    </div>
+                </div>
+                <br>
+                <div>
+                    <a href="https://git-scm.com/docs/gitattributes" onclick="require('nw.gui').Shell.openExternal(this.href); return false;">
+                        Click for .gitattributes documentation
+                    </a>
+                    &nbsp;&nbsp;|&nbsp;&nbsp;
+                    <a href="https://git-lfs.com" onclick="require('nw.gui').Shell.openExternal(this.href); return false;">
+                        Git LFS documentation
+                    </a>
+                </div>
+                <br>
+
+                <!-- Preview of .gitattributes result -->
+                <h2>Preview</h2>
+                <hr>
+                <div id="lfsStatusBanner" class="lfs-status-banner" style="display: none;"></div>
+                <div id="attributesPreview" style="font-size: 13px;"></div>
+
+            </div>
+        </div>
+    </body>
+
+    <script>
+    const fs = require('fs');
+    const path = require('path');
+    const os = require('os');
+    const pathsep = path.sep;
+
+    const {
+        escapeHtml,
+        formatGitattributesRule,
+        appendGitattributesRule,
+        hasLfsRule,
+        chunkFilePaths,
+        parseCheckAttrOutput,
+        classifyCheckedAttributes,
+        formatFileSize
+    } = require('./lib/gitattributesHelper.js');
+
+    const LARGE_FILE_WARNING_BYTES = 10 * 1024 * 1024; // 10 MB (same threshold as listChanged.js / app.js)
+    const MAX_PREVIEW_FILES = 2000;
+
+    // Determine repository folder and key
+    const repoFolder = global.state.repos[global.state.repoNumber].localFolder;
+    const isSsh = (typeof repoFolder === 'string' && repoFolder.startsWith('ssh:'));
+    const repoKey = (global.state.repos[global.state.repoNumber] && global.state.repos[global.state.repoNumber].sshKey) || '';
+
+    // Local file path where .gitattributes content is read/written locally
+    let localAttributesPath = '';
+    let existedInitially = false;
+    let uploadedDuringSession = false;
+    let gitLfsVersionText = '';
+    let gitLfsInstalled = false;
+
+    const settingsDir = os.homedir() + pathsep + '.Pragma-git';
+    const attributesFileBackup = settingsDir + pathsep + '.gitattributes.pragma-backup';
+
+    // Debounce and serialization state for live preview
+    let previewDebounceTimer = null;
+    let previewRunning = false;
+    let previewQueued = false;
+
+    // SimpleGit instance: use app's central simpleGit wrapper if available (routes SSH URLs in-process)
+    const simpleGitDefault = require('./lib/simpleGitWithRetry.js');
+    function simpleGit(target) {
+        if (opener && opener.opener && typeof opener.opener.simpleGit === 'function') {
+            return opener.opener.simpleGit(target);
+        }
+        if (opener && typeof opener.simpleGit === 'function') {
+            return opener.simpleGit(target);
+        }
+        return simpleGitDefault(target);
+    }
+
+    function syncSettingsWindowUI(content) {
+        try {
+            if (opener && opener.document && opener.document.getElementById('gitattributesText')) {
+                opener.document.getElementById('gitattributesText').innerText = content;
+            }
+            if (opener && typeof opener.refreshCurrentRepoLfsBadge === 'function') {
+                opener.refreshCurrentRepoLfsBadge(content);
+            }
+        } catch (e) {}
+    }
+
+    async function checkGitLfsAvailability() {
+        try {
+            const ver = await simpleGit(repoFolder).raw(['lfs', 'version']);
+            const trimmed = String(ver || '').trim();
+            gitLfsVersionText = trimmed;
+            gitLfsInstalled = Boolean(trimmed);
+        } catch (e) {
+            gitLfsVersionText = '';
+            gitLfsInstalled = false;
+        }
+    }
+
+    // On Load event
+    window.addEventListener('DOMContentLoaded', async () => {
+        win = gui.Window.get();
+        win.setAlwaysOnTop(state.alwaysOnTop);
+
+        try {
+            if (isSsh) {
+                if (opener && opener.opener && typeof opener.opener.setupSshServer === 'function') {
+                    await opener.opener.setupSshServer();
+                } else if (opener && typeof opener.setupSshServer === 'function') {
+                    await opener.setupSshServer();
+                }
+
+                let remoteUrl = repoFolder + '/.gitattributes';
+                existedInitially = await fs_existsSync(remoteUrl, repoKey);
+
+                if (existedInitially) {
+                    localAttributesPath = await sshGet(repoFolder, '.gitattributes');
+                } else {
+                    localAttributesPath = (typeof SSH_TEMP_FILE_LOCATION !== 'undefined'
+                        ? SSH_TEMP_FILE_LOCATION
+                        : (os.tmpdir() + pathsep + 'pragma-git-ssh-folders')) + pathsep + '.gitattributes';
+                    let tempDir = path.dirname(localAttributesPath);
+                    if (!fs.existsSync(tempDir)) {
+                        fs.mkdirSync(tempDir, { recursive: true });
+                    }
+                    fs.writeFileSync(localAttributesPath, '', 'utf8');
+                }
+            } else {
+                localAttributesPath = path.join(repoFolder, '.gitattributes');
+                existedInitially = fs.existsSync(localAttributesPath);
+            }
+
+            let currentContent = '';
+            if (existedInitially && fs.existsSync(localAttributesPath)) {
+                try {
+                    currentContent = fs.readFileSync(localAttributesPath, 'utf8');
+                } catch (e) {
+                    console.warn('Could not read .gitattributes:', e);
+                    currentContent = '';
+                }
+            }
+            document.getElementById('attributesFile').value = currentContent;
+
+            // Store backup if the file existed initially; remove stale backup otherwise
+            try {
+                if (!fs.existsSync(settingsDir)) {
+                    fs.mkdirSync(settingsDir, { recursive: true });
+                }
+                if (existedInitially && fs.existsSync(localAttributesPath)) {
+                    fs.copyFileSync(localAttributesPath, attributesFileBackup);
+                } else if (fs.existsSync(attributesFileBackup)) {
+                    fs.unlinkSync(attributesFileBackup);
+                }
+            } catch (err) {
+                console.warn('Error managing backup of .gitattributes:', err);
+            }
+
+            await checkGitLfsAvailability();
+            await displayAttributesPreview();
+        } catch (err) {
+            console.error('Error loading .gitattributes in edit_attributes:', err);
+        }
+    });
+
+    // On Unload event
+    window.addEventListener('unload', async () => {
+        console.log('edit_attributes.html: DOM unloaded');
+        await closeEditor();
+    });
+
+    function onAttributesInput() {
+        const content = document.getElementById('attributesFile').value;
+        syncSettingsWindowUI(content);
+
+        if (previewDebounceTimer) {
+            clearTimeout(previewDebounceTimer);
+        }
+        const delayMs = isSsh ? 750 : 300;
+        previewDebounceTimer = setTimeout(() => {
+            previewDebounceTimer = null;
+            saveAndRefreshPreview();
+        }, delayMs);
+    }
+
+    async function saveAndRefreshPreview() {
+        if (previewRunning) {
+            previewQueued = true;
+            return;
+        }
+        previewRunning = true;
+        try {
+            await save();
+            await displayAttributesPreview();
+        } finally {
+            previewRunning = false;
+            if (previewQueued) {
+                previewQueued = false;
+                saveAndRefreshPreview();
+            }
+        }
+    }
+
+    function addQuickRule() {
+        const patternInput = document.getElementById('quickPattern');
+        const presetSelect = document.getElementById('quickPreset');
+        const ruleLine = formatGitattributesRule(patternInput.value, presetSelect.value);
+        if (!ruleLine) {
+            patternInput.focus();
+            return;
+        }
+
+        const textarea = document.getElementById('attributesFile');
+        const updated = appendGitattributesRule(textarea.value, ruleLine);
+        textarea.value = updated.content;
+        patternInput.value = '';
+        syncSettingsWindowUI(updated.content);
+        saveAndRefreshPreview();
+    }
+
+    function trackPatternInLfs(pattern) {
+        const ruleLine = formatGitattributesRule(pattern, 'lfs');
+        if (!ruleLine) return;
+        const textarea = document.getElementById('attributesFile');
+        const updated = appendGitattributesRule(textarea.value, ruleLine);
+        textarea.value = updated.content;
+        syncSettingsWindowUI(updated.content);
+        saveAndRefreshPreview();
+    }
+
+    async function save() {
+        if (!localAttributesPath) return;
+
+        const content = document.getElementById('attributesFile').value;
+
+        // Avoid creating an empty .gitattributes file when none existed before
+        if (!existedInitially && content.trim() === '') {
+            try {
+                if (fs.existsSync(localAttributesPath)) {
+                    fs.unlinkSync(localAttributesPath);
+                }
+            } catch (e) {}
+
+            if (isSsh && uploadedDuringSession) {
+                try {
+                    await simpleGit(repoFolder).raw(['clean', '-f', '--', '.gitattributes']);
+                    uploadedDuringSession = false;
+                } catch (e) {
+                    console.warn('Error removing temporary remote .gitattributes:', e);
+                }
+            }
+            syncSettingsWindowUI('');
+            return;
+        }
+
+        try {
+            let dir = path.dirname(localAttributesPath);
+            if (!fs.existsSync(dir)) {
+                fs.mkdirSync(dir, { recursive: true });
+            }
+            fs.writeFileSync(localAttributesPath, content, 'utf8');
+        } catch (err) {
+            console.warn('Error writing to file: ' + localAttributesPath, err);
+        }
+
+        if (isSsh) {
+            try {
+                await sshPut(repoFolder, '.gitattributes');
+                uploadedDuringSession = true;
+            } catch (sshErr) {
+                console.warn('Error uploading .gitattributes over SSH:', sshErr);
+            }
+        }
+
+        syncSettingsWindowUI(content);
+    }
+
+    async function resetGitAttributes() {
+        console.log('RESET .gitattributes file');
+        if (previewDebounceTimer) {
+            clearTimeout(previewDebounceTimer);
+            previewDebounceTimer = null;
+        }
+
+        try {
+            if (existedInitially && fs.existsSync(attributesFileBackup)) {
+                fs.copyFileSync(attributesFileBackup, localAttributesPath);
+                document.getElementById('attributesFile').value = fs.readFileSync(localAttributesPath, 'utf8');
+                if (isSsh) {
+                    await sshPut(repoFolder, '.gitattributes');
+                }
+            } else {
+                document.getElementById('attributesFile').value = '';
+                if (fs.existsSync(localAttributesPath)) {
+                    fs.unlinkSync(localAttributesPath);
+                }
+                if (isSsh && uploadedDuringSession) {
+                    try {
+                        await simpleGit(repoFolder).raw(['clean', '-f', '--', '.gitattributes']);
+                        uploadedDuringSession = false;
+                    } catch (e) {}
+                }
+            }
+
+            syncSettingsWindowUI(document.getElementById('attributesFile').value);
+
+            // Reset staged changes (undoes Renormalize staging)
+            await simpleGit(repoFolder).reset([], (err) => {
+                if (err) console.warn('Error in git reset():', err);
+            });
+
+            if (opener && opener.opener && typeof opener.opener.updateChangedListWindow === 'function') {
+                opener.opener.updateChangedListWindow();
+            }
+
+            await displayAttributesPreview();
+        } catch (err) {
+            console.error('Error in resetGitAttributes():', err);
+        }
+    }
+
+    async function renormalizeGitIndex() {
+        if (previewDebounceTimer) {
+            clearTimeout(previewDebounceTimer);
+            previewDebounceTimer = null;
+        }
+
+        await save();
+
+        const content = document.getElementById('attributesFile').value;
+        const usesLfs = hasLfsRule(content);
+
+        await checkGitLfsAvailability();
+
+        if (usesLfs && !gitLfsInstalled) {
+            if (opener && typeof opener.showGitLfsMissingDialog === 'function') {
+                opener.showGitLfsMissingDialog();
+            } else {
+                alert('This .gitattributes file uses Git LFS (filter=lfs), but git-lfs is not installed. Please install git-lfs before running Renormalize.');
+            }
+            await displayAttributesPreview();
+            return;
+        }
+
+        document.getElementById('spinner').style.visibility = 'visible';
+        try {
+            if (usesLfs) {
+                try {
+                    await simpleGit(repoFolder).raw(['lfs', 'install', '--local']);
+                } catch (e) {
+                    console.warn('git lfs install --local warning:', e);
+                }
+            }
+
+            await simpleGit(repoFolder).raw(['add', '--renormalize', '.']);
+        } catch (err) {
+            console.error('Error in git add --renormalize .:', err);
+            if (opener && opener.opener && typeof opener.opener.displayLongAlert === 'function') {
+                opener.opener.displayLongAlert('Renormalize Error', err && err.message ? err.message : String(err), 'error');
+            }
+        } finally {
+            document.getElementById('spinner').style.visibility = 'collapse';
+        }
+
+        if (opener && opener.opener && typeof opener.opener.updateChangedListWindow === 'function') {
+            opener.opener.updateChangedListWindow();
+        }
+
+        await displayAttributesPreview();
+    }
+
+    async function closeEditor() {
+        console.log('SAVE .gitattributes file');
+        if (previewDebounceTimer) {
+            clearTimeout(previewDebounceTimer);
+            previewDebounceTimer = null;
+        }
+
+        try {
+            await save();
+            if (fs.existsSync(attributesFileBackup)) {
+                fs.unlinkSync(attributesFileBackup);
+            }
+        } catch (err) {
+            console.warn('Error closing/saving .gitattributes:', err);
+        }
+
+        try {
+            if (opener && opener.opener && typeof opener.opener.updateWindowMenu === 'function') {
+                opener.opener.updateWindowMenu('Git-attributes Editor');
+            }
+        } catch (e) {}
+
+        localState.gitattributesWindow = false;
+    }
+
+    function renderLfsStatusBanner(content) {
+        const banner = document.getElementById('lfsStatusBanner');
+        if (!banner) return;
+
+        const usesLfs = hasLfsRule(content);
+        banner.style.display = 'block';
+
+        if (usesLfs && !gitLfsInstalled) {
+            banner.innerHTML = `<span class="red"><b>Warning:</b> <code>.gitattributes</code> contains <code>filter=lfs</code> rules, but <code>git-lfs</code> is not installed${isSsh ? ' on the remote server' : ''}.</span>` +
+                (opener && typeof opener.showGitLfsMissingDialog === 'function'
+                    ? ` <span class="linkLike" onclick="opener.showGitLfsMissingDialog()">Install instructions</span>`
+                    : '');
+        } else if (gitLfsInstalled) {
+            banner.innerHTML = `<span class="green"><b>Git LFS available:</b></span> <code>${escapeHtml(gitLfsVersionText)}</code>` +
+                (usesLfs ? ' &mdash; <b>LFS rules active</b>' : ' &mdash; <span class="dim-text">No LFS rules active</span>');
+        } else {
+            banner.innerHTML = `<span class="dim-text"><b>Git LFS:</b> Not installed${isSsh ? ' on remote server' : ''}</span>` +
+                (opener && typeof opener.showGitLfsMissingDialog === 'function'
+                    ? ` <span class="linkLike" onclick="opener.showGitLfsMissingDialog()">How to install</span>`
+                    : '');
+        }
+    }
+
+    async function displayAttributesPreview() {
+        const content = document.getElementById('attributesFile').value;
+        syncSettingsWindowUI(content);
+        renderLfsStatusBanner(content);
+
+        const previewEl = document.getElementById('attributesPreview');
+        if (!previewEl) return;
+
+        let trackedFiles = [];
+        let untrackedFiles = [];
+        let lfsStoredSet = new Set();
+        let statusOutput = '';
+
+        try {
+            const trackedOut = await simpleGit(repoFolder).raw(['-c', 'core.quotepath=false', 'ls-files']);
+            trackedFiles = String(trackedOut || '').split(/\r?\n/).filter(Boolean);
+        } catch (e) {
+            trackedFiles = [];
+        }
+
+        try {
+            const untrackedOut = await simpleGit(repoFolder).raw(['-c', 'core.quotepath=false', 'ls-files', '--others', '--exclude-standard']);
+            untrackedFiles = String(untrackedOut || '').split(/\r?\n/).filter(Boolean);
+        } catch (e) {
+            untrackedFiles = [];
+        }
+
+        if (gitLfsInstalled) {
+            try {
+                const lfsOut = await simpleGit(repoFolder).raw(['lfs', 'ls-files', '-n']);
+                for (const line of String(lfsOut || '').split(/\r?\n/)) {
+                    if (line.trim()) lfsStoredSet.add(line.trim());
+                }
+            } catch (e) {}
+        }
+
+        try {
+            statusOutput = await simpleGit(repoFolder).raw(['-c', 'core.quotepath=false', 'status', '--porcelain=v1']);
+        } catch (e) {
+            statusOutput = '';
+        }
+
+        const trackedSet = new Set(trackedFiles);
+        const allUniqueFiles = Array.from(new Set([...trackedFiles, ...untrackedFiles]));
+        const totalFileCount = allUniqueFiles.length;
+        const filesToCheck = allUniqueFiles.slice(0, MAX_PREVIEW_FILES);
+
+        // Run git check-attr in safe chunks
+        const combinedAttrMap = new Map();
+        const chunks = chunkFilePaths(filesToCheck);
+        for (const chunk of chunks) {
+            try {
+                const attrOut = await simpleGit(repoFolder).raw(['-c', 'core.quotepath=false', 'check-attr', '-a', '--', ...chunk]);
+                const parsed = parseCheckAttrOutput(attrOut);
+                for (const [f, attrs] of parsed.entries()) {
+                    combinedAttrMap.set(f, attrs);
+                }
+            } catch (e) {
+                console.warn('check-attr chunk error:', e);
+            }
+        }
+
+        const { lfsFiles, otherAttrFiles } = classifyCheckedAttributes(combinedAttrMap);
+        const lfsMatchedSet = new Set(lfsFiles);
+
+        // Detect large files (>= 10 MB) not covered by LFS (local repositories)
+        const largeNonLfsFiles = [];
+        if (!isSsh) {
+            for (const f of filesToCheck) {
+                if (lfsMatchedSet.has(f)) continue;
+                try {
+                    const stat = fs.statSync(path.join(repoFolder, f));
+                    if (stat.isFile() && stat.size >= LARGE_FILE_WARNING_BYTES) {
+                        largeNonLfsFiles.push({ file: f, size: stat.size });
+                    }
+                } catch (e) {}
+            }
+            largeNonLfsFiles.sort((a, b) => b.size - a.size);
+        }
+
+        let html = '';
+
+        if (totalFileCount > MAX_PREVIEW_FILES) {
+            html += `<div class="dim-text" style="margin-bottom: 8px;">Showing attribute matches for the first ${MAX_PREVIEW_FILES} of ${totalFileCount} files in the repository.</div>`;
+        }
+
+        // Section 1: Git LFS matched files
+        html += `<div class="preview-section">`;
+        html += `<h3>Files matched by Git LFS (<code>filter=lfs</code>) (${lfsFiles.length}):</h3>`;
+        if (lfsFiles.length === 0) {
+            html += `<div class="preview-list dim-text">${hasLfsRule(content)
+                ? '(No existing repository files match the current LFS patterns yet)'
+                : '(None)'}</div>`;
+        } else {
+            html += `<div class="preview-list">`;
+            for (const f of lfsFiles) {
+                let statusTag = '';
+                if (lfsStoredSet.has(f)) {
+                    statusTag = `<span class="tag-lfs">[stored in LFS]</span>`;
+                } else if (trackedSet.has(f)) {
+                    statusTag = `<span class="tag-warn">[tracked in Git &mdash; click Renormalize to convert]</span>`;
+                } else {
+                    statusTag = `<span class="tag-info">[untracked &mdash; will use LFS]</span>`;
+                }
+                html += `<div class="preview-row">${escapeHtml(f)}  ${statusTag}</div>`;
+            }
+            html += `</div>`;
+        }
+        html += `</div>`;
+
+        // Section 2: Large files not tracked by LFS (local repos)
+        if (!isSsh && largeNonLfsFiles.length > 0) {
+            html += `<div class="preview-section">`;
+            html += `<h3>Large files (&ge; 10 MB) not tracked by Git LFS (${largeNonLfsFiles.length}):</h3>`;
+            html += `<div class="preview-list">`;
+            for (const item of largeNonLfsFiles) {
+                const ext = path.extname(item.file);
+                const encodedFile = encodeURIComponent(item.file);
+                const extAction = ext
+                    ? `<span class="linkLike" onclick="trackPatternInLfs(decodeURIComponent('${encodeURIComponent('*' + ext)}'))">(track *${escapeHtml(ext)})</span>`
+                    : '';
+                html += `<div class="preview-row">${escapeHtml(item.file)} <span class="tag-warn">(${formatFileSize(item.size)})</span>` +
+                    `<span class="linkLike" onclick="trackPatternInLfs(decodeURIComponent('${encodedFile}'))">(track file)</span>${extAction}</div>`;
+            }
+            html += `</div></div>`;
+        }
+
+        // Section 3: Other active .gitattributes matches
+        html += `<div class="preview-section">`;
+        html += `<h3>Other <code>.gitattributes</code> matches (${otherAttrFiles.length}):</h3>`;
+        if (otherAttrFiles.length === 0) {
+            html += `<div class="preview-list dim-text">(None)</div>`;
+        } else {
+            html += `<div class="preview-list">`;
+            for (const entry of otherAttrFiles) {
+                const attrDesc = entry.attrs.map(a => `${a.attr}=${a.value}`).join(', ');
+                html += `<div class="preview-row">${escapeHtml(entry.filePath)}  <span class="tag-info">[${escapeHtml(attrDesc)}]</span></div>`;
+            }
+            html += `</div>`;
+        }
+        html += `</div>`;
+
+        // Section 4: Currently modified / staged files
+        const modifiedLines = String(statusOutput || '').split(/\r?\n/).filter(Boolean);
+        html += `<div class="preview-section">`;
+        html += `<h3>Currently modified / staged files (${modifiedLines.length}):</h3>`;
+        if (modifiedLines.length === 0) {
+            html += `<div class="preview-list dim-text">(Working tree clean)</div>`;
+        } else {
+            html += `<div class="preview-list">`;
+            for (const line of modifiedLines) {
+                html += `<div class="preview-row">${escapeHtml(line)}</div>`;
+            }
+            html += `</div>`;
+        }
+        html += `</div>`;
+
+        previewEl.innerHTML = html;
+    }
+    </script>
+</html>

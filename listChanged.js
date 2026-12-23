@@ -704,10 +704,30 @@ async function _callback( name, event, event2){
         case 'lfsTrackLink': {
             const fileToTrack = event;
             const localFolder = state.repos[state.repoNumber].localFolder;
+
+            // Close Git-attributes Editor if open so it does not overwrite changes on close
+            gui.Window.getAll(function allWindowsCallback(windows) {
+                for (let i = 0; i < windows.length; i++) {
+                    let win_handle = windows[i];
+                    if (win_handle.window && win_handle.window.document && win_handle.window.document.title == 'Git-attributes Editor') {
+                        win_handle.close();
+                    }
+                }
+            });
+
             try {
                 await opener.simpleGit(localFolder).raw(['lfs', 'track', fileToTrack]);
                 status_data = await listGitStatus();
                 origFiles = await createFileTable(status_data);
+                if (opener && opener.settings_win && opener.settings_win.window) {
+                    const sw = opener.settings_win.window;
+                    if (typeof sw.refreshGitattributesTab === 'function') {
+                        const updatedContent = await sw.refreshGitattributesTab();
+                        if (typeof sw.refreshCurrentRepoLfsBadge === 'function') {
+                            sw.refreshCurrentRepoLfsBadge(updatedContent);
+                        }
+                    }
+                }
             } catch (err) {
                 console.warn('lfsTrackLink error:', err);
                 if (typeof opener.displayLongAlert === 'function') {

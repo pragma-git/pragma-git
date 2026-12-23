@@ -968,10 +968,16 @@
                     <div class="toolWrapper" > 
                         <div class="buttonWrapper">
                               <button id="SoftwareTab" class="tab-button-small" style="border-top-left-radius: 10px;" data-id="thisRepoDiv">Software (this repo)</button>
-                              <button id="gitignoreTab" class="tab-button-small" data-id="gitIgnoreDiv">Ignore</button>
                               <button id="cloneTab" class="tab-button-small" data-id="cloneDiv">Clone</button>
                               <button id="addTab" class="tab-button-small" data-id="addDiv">Add Repo</button>
                               <button id="gitHubTab" class="tab-button-small" style="border-top-right-radius: 10px;" data-id="gitHubDiv">Remote</button>
+                        </div>
+                        <div class="toolGroupPro">
+                              <span class="toolGroupLabel">Pro:</span>
+                              <div class="buttonWrapper">
+                                    <button id="gitignoreTab" class="tab-button-small" style="border-top-left-radius: 10px;" data-id="gitIgnoreDiv">Ignore</button>
+                                    <button id="gitattributesTab" class="tab-button-small" style="border-top-right-radius: 10px;" data-id="gitAttributesDiv">Attributes (LFS)</button>
+                              </div>
                         </div>
                     </div>
                      
@@ -1414,6 +1420,18 @@
                          <b>The current .gitignore file : </b> <br><br>
                          <code id="gitignoreText"></code>
                           
+                    </div>
+
+                    <!--  Gitattributes / LFS TAB -->
+                    <div class="tool-content " id="gitAttributesDiv" >
+                         (For selected repository)
+                         <p>
+                             <button id="editGitattributesButton" onclick="openGitattributesEditor()">Edit .gitattributes</button>
+                             <span id="gitattributesLfsStatus" style="margin-left: 12px; font-size: 11px;"></span>
+                         </p>
+                         <hr>
+                         <b>The current .gitattributes file : </b> <br><br>
+                         <code id="gitattributesText"></code>
                     </div>
 
                                
