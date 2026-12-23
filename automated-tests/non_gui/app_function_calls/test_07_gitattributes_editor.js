@@ -153,6 +153,16 @@ try {
         !sizes.has('missing.bin'),
         'fs_getFileSizes returns byte sizes for local files and skips missing paths'
     );
+
+    const lsTreeSample = [
+        '100644 blob e69de29bb2d1d6434b8b29ae775ad8c2e48c5391    1024\tassets/icon.png',
+        '160000 commit 0123456789abcdef0123456789abcdef01234567       -\tsubmod'
+    ].join('\n');
+    const lsSizes = helper.parseLsTreeSizes(lsTreeSample);
+    assert(
+        lsSizes.get('assets/icon.png') === 1024 && !lsSizes.has('submod'),
+        'parseLsTreeSizes parses blob byte sizes and skips submodule entries'
+    );
 } finally {
     fs.rmSync(tmpRepo, { recursive: true, force: true });
 }

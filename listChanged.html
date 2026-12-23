@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     
     <title>Changed files</title>
@@ -75,6 +76,14 @@
           padding-left: 1.2em; 
           vertical-align:middle;        
           background-size: 1em;
+        }
+        .sizeCol {
+          text-align: right;
+          white-space: nowrap;
+          color: var(--dim-text);
+          font-size: 12px;
+          padding-left: 12px;
+          padding-right: 6px;
         }
         .renamed {
           background: url("images/renamed.png") no-repeat scroll 0 0 transparent; 
@@ -197,6 +206,7 @@
             <thead><tr>
                 <th class="path">Changed files</th>
                 <th class="path">  <span id="diffAllSpan">  </span></th> 
+                <th class="sizeCol">Size</th>
                 <!--  <th class="path"> <span id="diffAllSpan" style="color: blue; cursor: pointer" onclick="_callback('diffLinkAll',this)"> (diff all files) </span>  </th>  --> 
             </tr></thead>
             <tbody id="listFilesTableBody" >

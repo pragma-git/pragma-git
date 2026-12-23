@@ -12,6 +12,7 @@ var fs = require('fs');
 const nodePath = require('path');
 const { exec, execFile } = require('child_process');
 const util = require('util_module');
+const { chunkFilePaths, parseLsTreeSizes, formatFileSize } = require('./lib/gitattributesHelper.js');
         
 const pathsep = require('path').sep;  // Os-dependent path separator
         
@@ -1098,6 +1099,32 @@ async function createFileTable(status_data) {
     // This struct can be used to verify that HISTORY file is changed since HEAD :
     let changedFilesSinceHeadStruct =  await getChangedSinceHEAD( );  
     const binaryModifiedFiles = await getBinaryChangedFilesSet();
+
+    const visibleEntries = status_data.files.slice(lowRange - 1, lowRange + rangeWidth - 1);
+    const visibleFiles = visibleEntries.map(f => String(f.path || '').replace(/"/g, '')).filter(Boolean);
+    const currentRepo = state.repos && state.repos[state.repoNumber];
+    const currentRepoFolder = currentRepo ? currentRepo.localFolder : '';
+    const currentRepoKey = (currentRepo && currentRepo.sshKey) || '';
+
+    let fileSizeMap = new Map();
+    if (visibleFiles.length > 0 && currentRepoFolder) {
+        if (localState.mode == 'HISTORY' && localState.historyHash) {
+            for (const chunk of chunkFilePaths(visibleFiles)) {
+                try {
+                    const lsOut = await simpleGit(currentRepoFolder).raw([
+                        '-c', 'core.quotepath=false', 'ls-tree', '-l', localState.historyHash, '--', ...chunk
+                    ]);
+                    for (const [f, sz] of parseLsTreeSizes(lsOut).entries()) {
+                        fileSizeMap.set(f, sz);
+                    }
+                } catch (e) {
+                    console.warn('ls-tree size lookup error:', e);
+                }
+            }
+        } else if (typeof fs_getFileSizes === 'function') {
+            fileSizeMap = await fs_getFileSizes(currentRepoFolder, visibleFiles, currentRepoKey);
+        }
+    }
     
 
         
@@ -1345,21 +1372,16 @@ async function createFileTable(status_data) {
                     cell.appendChild(discardLink);         
                 }
 
-                // Make (lfs) link for local files >= 10 MB that are not already tracked by Git LFS
+                // Make (lfs) link for files >= 10 MB that are not already tracked by Git LFS
                 if (localState.mode !== 'HISTORY' && (typeOfChanged == 'modified' || typeOfChanged == 'added')) {
-                    const repoFolder = state.repos && state.repos[state.repoNumber] && state.repos[state.repoNumber].localFolder;
-                    if (repoFolder && !repoFolder.startsWith('ssh://')) {
-                        try {
-                            const stat = fs.statSync(nodePath.join(repoFolder, file));
-                            if (stat.isFile() && stat.size >= 10 * 1024 * 1024) {
-                                const lfsLink = document.createElement('span');
-                                lfsLink.setAttribute('class', 'linkLike');
-                                lfsLink.setAttribute('title', 'Track this file with Git LFS');
-                                lfsLink.onclick = () => _callback('lfsTrackLink', file);
-                                lfsLink.textContent = ' (lfs)';
-                                cell.appendChild(lfsLink);
-                            }
-                        } catch (e) {}
+                    const fileSize = fileSizeMap.get(file);
+                    if (typeof fileSize === 'number' && fileSize >= 10 * 1024 * 1024) {
+                        const lfsLink = document.createElement('span');
+                        lfsLink.setAttribute('class', 'linkLike');
+                        lfsLink.setAttribute('title', 'Track this file with Git LFS');
+                        lfsLink.onclick = () => _callback('lfsTrackLink', file);
+                        lfsLink.textContent = ' (lfs)';
+                        cell.appendChild(lfsLink);
                     }
                 } 
                 
@@ -1375,6 +1397,15 @@ async function createFileTable(status_data) {
                     cell.appendChild(discardLink);         
                 }                     
             }
+
+            //
+            // Third cell  --  file size
+            //
+            let sizeCell = row.insertCell();
+            sizeCell.setAttribute('class', 'sizeCol');
+            const sizeBytes = fileSizeMap.get(file);
+            sizeCell.textContent = (typeof sizeBytes === 'number') ? formatFileSize(sizeBytes) : '—';
+
             // Internal functions
 
             function fileCheckoutLink(document, commit, file, fileIsChanged){
