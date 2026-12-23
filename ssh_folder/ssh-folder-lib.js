@@ -100,6 +100,34 @@ async function fs_mkdir( folder_or_sshUrl, sshKey = '') {                    // 
     }
 }
 
+// Both SSH and LOCAL: returns Map<relativePath, sizeInBytes> for regular files
+async function fs_getFileSizes(repoFolder, relativePaths, sshKey = '') {
+    const sizes = new Map();
+    const paths = Array.isArray(relativePaths) ? relativePaths.filter(Boolean) : [];
+    if (!repoFolder || paths.length === 0) return sizes;
+
+    if (repoFolder.startsWith('ssh:')) {
+        try {
+            return await _getPragmaSshPool().getFileSizes(repoFolder, paths, sshKey);
+        } catch (err) {
+            console.warn('Error in fs_getFileSizes (SSH):', err);
+            return sizes;
+        }
+    }
+
+    const fsMod = require('fs');
+    const pathMod = require('path');
+    await Promise.all(paths.map(async (relPath) => {
+        try {
+            const st = await fsMod.promises.stat(pathMod.join(repoFolder, relPath));
+            if (st.isFile()) {
+                sizes.set(relPath, st.size);
+            }
+        } catch (_) {}
+    }));
+    return sizes;
+}
+
 // SSH file read/write 
 async function sshGet( sshUrl, fileRelativeRepoBase) {          //  Copy file from ssh to tempFolder
     return await _getPragmaSshPool().downloadRepoFile(sshUrl, fileRelativeRepoBase);
@@ -1298,6 +1326,7 @@ function getAndCreateWinTempFolder() {                          // Returns windo
 if (typeof module !== 'undefined' && module.exports) {
     module.exports.fs_existsSync = fs_existsSync;
     module.exports.fs_mkdir = fs_mkdir;
+    module.exports.fs_getFileSizes = fs_getFileSizes;
     module.exports.sshGet = sshGet;
     module.exports.sshPut = sshPut;
     module.exports.sshPutSimple = sshPutSimple;

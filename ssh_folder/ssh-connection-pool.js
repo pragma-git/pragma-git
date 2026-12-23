@@ -755,6 +755,38 @@ class SshConnectionPool {
     }
 
     /**
+     * Returns a Map<relativePath, sizeInBytes> for regular files inside an SSH repository
+     * using a single multiplexed SFTP channel across all platforms.
+     */
+    async getFileSizes(sshUrl, relativePaths, sshKey = '') {
+        const sizes = new Map();
+        const paths = Array.isArray(relativePaths) ? relativePaths.filter(Boolean) : [];
+        if (paths.length === 0) return sizes;
+
+        const params = resolveConnectionParams(sshUrl, sshKey);
+        const baseRemote = (params.remotePath || '').replace(/\/+$/, '');
+
+        await this._withConnection(params, 20000, async (entry) => {
+            const sftp = await this._getSftp(entry);
+            const CONCURRENCY = 20;
+            for (let i = 0; i < paths.length; i += CONCURRENCY) {
+                const batch = paths.slice(i, i + CONCURRENCY);
+                await Promise.all(batch.map((relPath) => new Promise((resolve) => {
+                    const cleanRel = String(relPath).replace(/\\/g, '/').replace(/^\/+/, '');
+                    const fullRemote = baseRemote ? `${baseRemote}/${cleanRel}` : cleanRel;
+                    sftp.stat(fullRemote, (err, st) => {
+                        if (!err && st && typeof st.size === 'number' && (typeof st.isFile !== 'function' || st.isFile())) {
+                            sizes.set(relPath, st.size);
+                        }
+                        resolve();
+                    });
+                })));
+            }
+        });
+        return sizes;
+    }
+
+    /**
      * Downloads a file relative to the SSH repo base into local SSH_TEMP_FILE_LOCATION.
      */
     async downloadRepoFile(sshUrl, relativePath, sshKey = '') {

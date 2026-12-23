@@ -113,6 +113,7 @@ assert(
 );
 
 // 6. Real git check-attr integration test
+(async () => {
 const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'pragma-git-attr-test-'));
 try {
     execFileSync('git', ['init', '-q'], { cwd: tmpRepo });
@@ -142,6 +143,15 @@ try {
         liveClassified.otherAttrFiles[0].filePath === 'run.sh' &&
         liveClassified.otherAttrFiles[0].attrs.some(a => a.attr === 'eol' && a.value === 'lf'),
         'Real git check-attr matches eol=lf attribute on .sh file'
+    );
+
+    const { fs_getFileSizes } = require(path.join(repoRoot, 'ssh_folder', 'ssh-folder-lib.js'));
+    const sizes = await fs_getFileSizes(tmpRepo, ['design.psd', 'run.sh', 'missing.bin']);
+    assert(
+        sizes.get('design.psd') === Buffer.byteLength('fake-binary', 'utf8') &&
+        sizes.has('run.sh') &&
+        !sizes.has('missing.bin'),
+        'fs_getFileSizes returns byte sizes for local files and skips missing paths'
     );
 } finally {
     fs.rmSync(tmpRepo, { recursive: true, force: true });
@@ -183,3 +193,4 @@ assert(
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);
+})();

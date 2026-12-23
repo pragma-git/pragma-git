@@ -699,20 +699,16 @@
         const { lfsFiles, otherAttrFiles } = classifyCheckedAttributes(combinedAttrMap);
         const lfsMatchedSet = new Set(lfsFiles);
 
-        // Detect large files (>= 10 MB) not covered by LFS (local repositories)
+        // Detect large files (>= 10 MB) not covered by LFS (both local and SSH)
+        const nonLfsCandidates = filesToCheck.filter(f => !lfsMatchedSet.has(f));
+        const fileSizeMap = await fs_getFileSizes(repoFolder, nonLfsCandidates, repoKey);
         const largeNonLfsFiles = [];
-        if (!isSsh) {
-            for (const f of filesToCheck) {
-                if (lfsMatchedSet.has(f)) continue;
-                try {
-                    const stat = fs.statSync(path.join(repoFolder, f));
-                    if (stat.isFile() && stat.size >= LARGE_FILE_WARNING_BYTES) {
-                        largeNonLfsFiles.push({ file: f, size: stat.size });
-                    }
-                } catch (e) {}
+        for (const [file, size] of fileSizeMap.entries()) {
+            if (size >= LARGE_FILE_WARNING_BYTES) {
+                largeNonLfsFiles.push({ file, size });
             }
-            largeNonLfsFiles.sort((a, b) => b.size - a.size);
         }
+        largeNonLfsFiles.sort((a, b) => b.size - a.size);
 
         let html = '';
 
@@ -744,8 +740,8 @@
         }
         html += `</div>`;
 
-        // Section 2: Large files not tracked by LFS (local repos)
-        if (!isSsh && largeNonLfsFiles.length > 0) {
+        // Section 2: Large files not tracked by LFS (local and SSH)
+        if (largeNonLfsFiles.length > 0) {
             html += `<div class="preview-section">`;
             html += `<h3>Large files (&ge; 10 MB) not tracked by Git LFS (${largeNonLfsFiles.length}):</h3>`;
             html += `<div class="preview-list">`;

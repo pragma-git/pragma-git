@@ -2333,6 +2333,7 @@ function showGitLfsMissingDialog() {
 }
 
 const { hasLfsRule } = require('./lib/gitattributesHelper.js');
+const sshLfsStatusCache = new Map();
 
 /**
  * Returns true if the local repository has Git LFS configured in .gitattributes.
@@ -2346,6 +2347,33 @@ function isRepoLfsEnabled(localFolder) {
         return hasLfsRule(content);
     } catch (e) {
         return false;
+    }
+}
+
+/**
+ * Checks whether a local or SSH repository has Git LFS configured in .gitattributes.
+ */
+async function isRepoLfsEnabledAsync(repoFolder, sshKey) {
+    if (!repoFolder) return false;
+    if (!repoFolder.startsWith('ssh:')) {
+        return isRepoLfsEnabled(repoFolder);
+    }
+    try {
+        if (opener && typeof opener.setupSshServer === 'function') {
+            await opener.setupSshServer();
+        }
+        const remoteAttrUrl = repoFolder + '/.gitattributes';
+        if (!(await fs_existsSync(remoteAttrUrl, sshKey || ''))) {
+            sshLfsStatusCache.set(repoFolder, false);
+            return false;
+        }
+        const localTempPath = await sshGet(repoFolder, '.gitattributes');
+        const content = fs.readFileSync(localTempPath, 'utf8');
+        const enabled = hasLfsRule(content);
+        sshLfsStatusCache.set(repoFolder, enabled);
+        return enabled;
+    } catch (e) {
+        return sshLfsStatusCache.get(repoFolder) || false;
     }
 }
 
@@ -2434,6 +2462,9 @@ async function refreshGitattributesTab(repoFolder, repoKey) {
         console.warn('Error loading .gitattributes:', err);
     }
 
+    if (repoFolder.startsWith('ssh:')) {
+        sshLfsStatusCache.set(repoFolder, hasLfsRule(content));
+    }
     updateGitattributesLfsStatus(content);
     return content;
 }
@@ -2449,7 +2480,12 @@ function refreshCurrentRepoLfsBadge(contentOverride) {
 
         const hasLfs = (typeof contentOverride === 'string')
             ? hasLfsRule(contentOverride)
-            : isRepoLfsEnabled(currentRepo.localFolder);
+            : (currentRepo.localFolder && currentRepo.localFolder.startsWith('ssh:')
+                ? (sshLfsStatusCache.get(currentRepo.localFolder) || false)
+                : isRepoLfsEnabled(currentRepo.localFolder));
+        if (currentRepo.localFolder && currentRepo.localFolder.startsWith('ssh:') && typeof contentOverride === 'string') {
+            sshLfsStatusCache.set(currentRepo.localFolder, hasLfs);
+        }
 
         const radioEl = document.getElementById(String(repoIndex));
         const row = radioEl ? radioEl.closest('tr') : null;
@@ -2729,7 +2765,20 @@ async function generateRepoTable(document, table, data) {
             //
             cell = row.insertCell();
             cell.setAttribute("class", 'lfsCol');
-            if (isRepoLfsEnabled(element.localFolder)) {
+            if (element.localFolder && element.localFolder.startsWith('ssh:')) {
+                if (sshLfsStatusCache.get(element.localFolder)) {
+                    cell.appendChild(createLfsBadgeElement());
+                }
+                (function(lfsCell, sshFolder, sshKey) {
+                    isRepoLfsEnabledAsync(sshFolder, sshKey).then(enabled => {
+                        if (!lfsCell.isConnected) return;
+                        lfsCell.innerHTML = '';
+                        if (enabled) {
+                            lfsCell.appendChild(createLfsBadgeElement());
+                        }
+                    }).catch(() => {});
+                })(cell, element.localFolder, element.sshKey);
+            } else if (isRepoLfsEnabled(element.localFolder)) {
                 cell.appendChild(createLfsBadgeElement());
             }
             
@@ -3688,9 +3737,20 @@ async function updateProjectFolderInfo() {
     html += `<tr><td style="white-space: nowrap;"> &nbsp; Alias : &nbsp; </td><td> ${repoAlias || '(none)'} </td></tr>`;
 
     let lfsRepoStatus = folder.startsWith('ssh:')
-        ? '(not checked for SSH)'
+        ? (sshLfsStatusCache.has(folder)
+            ? (sshLfsStatusCache.get(folder) ? 'Enabled (filter=lfs in .gitattributes)' : 'Not configured')
+            : '(checking SSH...)')
         : (isRepoLfsEnabled(folder) ? 'Enabled (filter=lfs in .gitattributes)' : 'Not configured');
-    html += `<tr><td style="white-space: nowrap;"> &nbsp; Git LFS (repo) : &nbsp; </td><td> ${lfsRepoStatus} </td></tr>`;
+    html += `<tr><td style="white-space: nowrap;"> &nbsp; Git LFS (repo) : &nbsp; </td><td id="gitLfsRepoStatus"> ${lfsRepoStatus} </td></tr>`;
+
+    if (folder.startsWith('ssh:') && !sshLfsStatusCache.has(folder)) {
+        isRepoLfsEnabledAsync(folder, repo.sshKey).then(enabled => {
+            const statusCell = document.getElementById('gitLfsRepoStatus');
+            if (statusCell && state.repos[state.repoNumber] && state.repos[state.repoNumber].localFolder === folder) {
+                statusCell.textContent = ' ' + (enabled ? 'Enabled (filter=lfs in .gitattributes)' : 'Not configured') + ' ';
+            }
+        }).catch(() => {});
+    }
 
     if (folder.startsWith('ssh:')) {
         let username = '';
