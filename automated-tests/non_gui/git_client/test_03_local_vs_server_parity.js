@@ -66,6 +66,8 @@ function extractFunctionFromMerge(name) {
 
 
 const { windowsToGitBashPath } = require(path.join(REPO_ROOT, 'ssh_folder/ssh-folder-lib.js'));
+const sshLib = require(path.join(REPO_ROOT, 'ssh_folder/ssh-folder-lib.js'));
+const gitattributesHelper = require(path.join(REPO_ROOT, 'lib/gitattributesHelper.js'));
 
 function gitCommitWithDate(repoDir, message, dateStr) {
     execSync(`git -C "${repoDir}" commit --date="${dateStr}" -m "${message}"`, {
@@ -108,8 +110,10 @@ let sshdPort = null;
 let sshdPid = null;
 let sshdDir = null;
 let tmpBaseDir = null;
+const origSshTempLocation = global.SSH_TEMP_FILE_LOCATION;
 
 function cleanup() {
+    global.SSH_TEMP_FILE_LOCATION = origSshTempLocation;
     try {
         const { getSshConnectionPool } = require(path.join(REPO_ROOT, 'ssh_folder/ssh-connection-pool.js'));
         getSshConnectionPool().closeAll();
@@ -608,6 +612,322 @@ async function main() {
             assertFail('17: getExecutableFlags() parity mismatch',
                 `Script uncommitted: local=${localScriptFlags.uncommitted} server=${serverScriptFlags.uncommitted}; ` +
                 `Text uncommitted: local=${localTextFlags.uncommitted} server=${serverTextFlags.uncommitted}`);
+        }
+
+        // Clean up staged scripts/docs from Test 17 before write/sync tests
+        await localVM.simpleGit(localRepoDir).reset(['--hard', 'HEAD']);
+        await serverVM.simpleGit(sshUrl).reset(['--hard', 'HEAD']);
+
+        // -------------------------------------------------------------
+        // Test 18: Write Git Operations Parity (add, commit, stash, stash pop, checkout --)
+        // -------------------------------------------------------------
+        fs.writeFileSync(path.join(localRepoDir, 'write_parity.txt'), 'line 1\n', 'utf8');
+        fs.writeFileSync(path.join(serverRepoDir, 'write_parity.txt'), 'line 1\n', 'utf8');
+
+        const commitMsg = 'Write parity commit with "quotes" and spaces';
+        await localVM.simpleGit(localRepoDir).add('write_parity.txt');
+        await localVM.simpleGit(localRepoDir).commit(commitMsg);
+        await serverVM.simpleGit(sshUrl).add('write_parity.txt');
+        await serverVM.simpleGit(sshUrl).commit(commitMsg);
+
+        const localStWrite = await localVM.gitStatus();
+        const serverStWrite = await serverVM.gitStatus();
+        const localHistWrite = await localVM.gitHistory();
+        const serverHistWrite = await serverVM.gitHistory();
+
+        // Modify tracked file -> stash -> verify clean -> stash pop -> verify modified -> checkout -- discard
+        fs.writeFileSync(path.join(localRepoDir, 'write_parity.txt'), 'line 1\nmodified for stash\n', 'utf8');
+        fs.writeFileSync(path.join(serverRepoDir, 'write_parity.txt'), 'line 1\nmodified for stash\n', 'utf8');
+
+        await localVM.simpleGit(localRepoDir).stash();
+        await serverVM.simpleGit(sshUrl).stash();
+        const localStStashed = await localVM.gitStatus();
+        const serverStStashed = await serverVM.gitStatus();
+
+        await localVM.simpleGit(localRepoDir).stash(['pop']);
+        await serverVM.simpleGit(sshUrl).stash(['pop']);
+        const localStPopped = await localVM.gitStatus();
+        const serverStPopped = await serverVM.gitStatus();
+
+        await localVM.simpleGit(localRepoDir).checkout(['--', 'write_parity.txt']);
+        await serverVM.simpleGit(sshUrl).checkout(['--', 'write_parity.txt']);
+        const localStDiscarded = await localVM.gitStatus();
+        const serverStDiscarded = await serverVM.gitStatus();
+
+        if (localStWrite.isClean() && serverStWrite.isClean() &&
+            localHistWrite[0].message === commitMsg && serverHistWrite[0].message === commitMsg &&
+            localStStashed.isClean() && serverStStashed.isClean() &&
+            localStPopped.modified.includes('write_parity.txt') && serverStPopped.modified.includes('write_parity.txt') &&
+            localStDiscarded.isClean() && serverStDiscarded.isClean()) {
+            assertPass('18: Write Git operations (add, commit with quotes/spaces, stash, stash pop, checkout --) match identically');
+        } else {
+            assertFail('18: Write Git operations parity mismatch',
+                `hist=${localHistWrite[0]?.message}/${serverHistWrite[0]?.message}; stashed=${localStStashed.isClean()}/${serverStStashed.isClean()}; popped=${localStPopped.modified}/${serverStPopped.modified}`);
+        }
+
+        // -------------------------------------------------------------
+        // Test 19: Remote Sync Parity (remote add, push, fetch, pull, ahead/behind)
+        // -------------------------------------------------------------
+        const bareOriginDir = path.join(tmpBaseDir, 'bare_origin.git');
+        execSync(`git init -b main --bare "${bareOriginDir}"`);
+        const bareOriginRemotePath = process.platform === 'win32' ? windowsToGitBashPath(bareOriginDir) : bareOriginDir;
+
+        // Seed bare origin from localRepoDir, then align serverRepoDir to same history
+        await localVM.simpleGit(localRepoDir).addRemote('origin', bareOriginDir);
+        await localVM.simpleGit(localRepoDir).push(['-u', 'origin', 'main']);
+
+        await serverVM.simpleGit(sshUrl).addRemote('origin', bareOriginRemotePath);
+        await serverVM.simpleGit(sshUrl).fetch('origin');
+        await serverVM.simpleGit(sshUrl).raw(['reset', '--hard', 'origin/main']);
+        await serverVM.simpleGit(sshUrl).raw(['branch', '--set-upstream-to=origin/main', 'main']);
+
+        // Push a new commit from local, fetch on SSH -> verify behind === 1, then pull
+        fs.writeFileSync(path.join(localRepoDir, 'sync_from_local.txt'), 'from local\n', 'utf8');
+        await localVM.simpleGit(localRepoDir).add('sync_from_local.txt');
+        await localVM.simpleGit(localRepoDir).commit('Sync commit from local');
+        await localVM.simpleGit(localRepoDir).push('origin', 'main');
+
+        await serverVM.simpleGit(sshUrl).fetch('origin');
+        const serverStBehind = await serverVM.gitStatus();
+        await serverVM.simpleGit(sshUrl).pull('origin', 'main');
+
+        // Push a new commit from SSH, fetch on local -> verify behind === 1, then pull
+        fs.writeFileSync(path.join(serverRepoDir, 'sync_from_ssh.txt'), 'from ssh\n', 'utf8');
+        await serverVM.simpleGit(sshUrl).add('sync_from_ssh.txt');
+        await serverVM.simpleGit(sshUrl).commit('Sync commit from ssh');
+        await serverVM.simpleGit(sshUrl).push('origin', 'main');
+
+        await localVM.simpleGit(localRepoDir).fetch('origin');
+        const localStBehind = await localVM.gitStatus();
+        await localVM.simpleGit(localRepoDir).pull('origin', 'main');
+
+        const localSyncHead = await localVM.gitCurrentCommit();
+        const serverSyncHead = await serverVM.gitCurrentCommit();
+
+        if (serverStBehind.behind === 1 && localStBehind.behind === 1 &&
+            localSyncHead === serverSyncHead &&
+            fs.existsSync(path.join(localRepoDir, 'sync_from_ssh.txt')) &&
+            fs.existsSync(path.join(serverRepoDir, 'sync_from_local.txt'))) {
+            assertPass('19: Remote sync (remote add, push, fetch, behind detection, pull) converges to identical HEAD');
+        } else {
+            assertFail('19: Remote sync parity mismatch',
+                `behind: server=${serverStBehind.behind} local=${localStBehind.behind}; heads: ${localSyncHead} vs ${serverSyncHead}`);
+        }
+
+        // -------------------------------------------------------------
+        // Test 20: Merge Conflict Detection & Resolution Parity
+        // -------------------------------------------------------------
+        fs.writeFileSync(path.join(localRepoDir, 'conflict_test.txt'), 'base line\n', 'utf8');
+        fs.writeFileSync(path.join(serverRepoDir, 'conflict_test.txt'), 'base line\n', 'utf8');
+        await localVM.simpleGit(localRepoDir).add('conflict_test.txt');
+        await localVM.simpleGit(localRepoDir).commit('Add conflict_test.txt');
+        await serverVM.simpleGit(sshUrl).add('conflict_test.txt');
+        await serverVM.simpleGit(sshUrl).commit('Add conflict_test.txt');
+
+        // Diverge on branch 'conflict-branch'
+        await localVM.simpleGit(localRepoDir).checkoutLocalBranch('conflict-branch');
+        fs.writeFileSync(path.join(localRepoDir, 'conflict_test.txt'), 'branch change\n', 'utf8');
+        await localVM.simpleGit(localRepoDir).add('conflict_test.txt');
+        await localVM.simpleGit(localRepoDir).commit('Branch change');
+        await localVM.simpleGit(localRepoDir).checkout('main');
+        fs.writeFileSync(path.join(localRepoDir, 'conflict_test.txt'), 'main change\n', 'utf8');
+        await localVM.simpleGit(localRepoDir).add('conflict_test.txt');
+        await localVM.simpleGit(localRepoDir).commit('Main change');
+
+        await serverVM.simpleGit(sshUrl).checkoutLocalBranch('conflict-branch');
+        fs.writeFileSync(path.join(serverRepoDir, 'conflict_test.txt'), 'branch change\n', 'utf8');
+        await serverVM.simpleGit(sshUrl).add('conflict_test.txt');
+        await serverVM.simpleGit(sshUrl).commit('Branch change');
+        await serverVM.simpleGit(sshUrl).checkout('main');
+        fs.writeFileSync(path.join(serverRepoDir, 'conflict_test.txt'), 'main change\n', 'utf8');
+        await serverVM.simpleGit(sshUrl).add('conflict_test.txt');
+        await serverVM.simpleGit(sshUrl).commit('Main change');
+
+        let localMergeThrew = false;
+        let serverMergeThrew = false;
+        try { await localVM.simpleGit(localRepoDir).merge(['conflict-branch']); } catch (_) { localMergeThrew = true; }
+        try { await serverVM.simpleGit(sshUrl).merge(['conflict-branch']); } catch (_) { serverMergeThrew = true; }
+
+        const localStConflict = await localVM.gitStatus();
+        const serverStConflict = await serverVM.gitStatus();
+
+        // Resolve conflict identically on both
+        fs.writeFileSync(path.join(localRepoDir, 'conflict_test.txt'), 'resolved line\n', 'utf8');
+        fs.writeFileSync(path.join(serverRepoDir, 'conflict_test.txt'), 'resolved line\n', 'utf8');
+        await localVM.simpleGit(localRepoDir).add('conflict_test.txt');
+        await localVM.simpleGit(localRepoDir).commit('Resolve merge conflict');
+        await serverVM.simpleGit(sshUrl).add('conflict_test.txt');
+        await serverVM.simpleGit(sshUrl).commit('Resolve merge conflict');
+
+        const localStResolved = await localVM.gitStatus();
+        const serverStResolved = await serverVM.gitStatus();
+
+        if (localMergeThrew && serverMergeThrew &&
+            localStConflict.conflicted.includes('conflict_test.txt') &&
+            serverStConflict.conflicted.includes('conflict_test.txt') &&
+            localStResolved.conflicted.length === 0 && serverStResolved.conflicted.length === 0) {
+            assertPass('20: Merge conflict detection and resolution behave identically on local and SSH');
+        } else {
+            assertFail('20: Merge conflict parity mismatch',
+                `threw=${localMergeThrew}/${serverMergeThrew}; conflicted=${localStConflict.conflicted}/${serverStConflict.conflicted}`);
+        }
+
+        // -------------------------------------------------------------
+        // Test 21: Binary Diff (--numstat) & ls-tree -l Size Parsing Parity
+        // -------------------------------------------------------------
+        const binaryPayload = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0xff, 0x42]);
+        fs.mkdirSync(path.join(localRepoDir, 'assets'), { recursive: true });
+        fs.mkdirSync(path.join(serverRepoDir, 'assets'), { recursive: true });
+        fs.writeFileSync(path.join(localRepoDir, 'assets', 'logo.bin'), binaryPayload);
+        fs.writeFileSync(path.join(serverRepoDir, 'assets', 'logo.bin'), binaryPayload);
+        fs.writeFileSync(path.join(localRepoDir, 'file with spaces.txt'), 'hello spaces\n', 'utf8');
+        fs.writeFileSync(path.join(serverRepoDir, 'file with spaces.txt'), 'hello spaces\n', 'utf8');
+
+        await localVM.simpleGit(localRepoDir).add(['assets/logo.bin', 'file with spaces.txt']);
+        await localVM.simpleGit(localRepoDir).commit('Add binary and spaced files');
+        await serverVM.simpleGit(sshUrl).add(['assets/logo.bin', 'file with spaces.txt']);
+        await serverVM.simpleGit(sshUrl).commit('Add binary and spaced files');
+
+        const localNumstat = (await localVM.simpleGit(localRepoDir).raw(['-c', 'core.quotepath=false', 'diff', '--numstat', 'HEAD~1', 'HEAD'])).trim();
+        const serverNumstat = (await serverVM.simpleGit(sshUrl).raw(['-c', 'core.quotepath=false', 'diff', '--numstat', 'HEAD~1', 'HEAD'])).trim();
+
+        const localLsTree = await localVM.simpleGit(localRepoDir).raw(['-c', 'core.quotepath=false', 'ls-tree', '-r', '-l', 'HEAD']);
+        const serverLsTree = await serverVM.simpleGit(sshUrl).raw(['-c', 'core.quotepath=false', 'ls-tree', '-r', '-l', 'HEAD']);
+        const localTreeSizes = gitattributesHelper.parseLsTreeSizes(localLsTree);
+        const serverTreeSizes = gitattributesHelper.parseLsTreeSizes(serverLsTree);
+
+        if (localNumstat === serverNumstat &&
+            localNumstat.includes('-\t-\tassets/logo.bin') &&
+            localTreeSizes.get('assets/logo.bin') === binaryPayload.length &&
+            serverTreeSizes.get('assets/logo.bin') === binaryPayload.length &&
+            localTreeSizes.get('file with spaces.txt') === serverTreeSizes.get('file with spaces.txt')) {
+            assertPass('21: Binary diff (--numstat) and ls-tree -l size parsing match identically');
+        } else {
+            assertFail('21: Binary diff / ls-tree parity mismatch',
+                `numstat local=${localNumstat} server=${serverNumstat}`);
+        }
+
+        // -------------------------------------------------------------
+        // Test 22: .gitattributes, check-attr -a, and add --renormalize Parity
+        // -------------------------------------------------------------
+        const gitattrContent = '*.psd filter=lfs diff=lfs merge=lfs -text\n*.sh text eol=lf\n';
+        fs.writeFileSync(path.join(localRepoDir, '.gitattributes'), gitattrContent, 'utf8');
+        fs.writeFileSync(path.join(serverRepoDir, '.gitattributes'), gitattrContent, 'utf8');
+        fs.writeFileSync(path.join(localRepoDir, 'design.psd'), 'fake-psd', 'utf8');
+        fs.writeFileSync(path.join(serverRepoDir, 'design.psd'), 'fake-psd', 'utf8');
+        fs.mkdirSync(path.join(localRepoDir, 'scripts'), { recursive: true });
+        fs.mkdirSync(path.join(serverRepoDir, 'scripts'), { recursive: true });
+        fs.writeFileSync(path.join(localRepoDir, 'scripts', 'build.sh'), '#!/bin/sh\necho ok\n', 'utf8');
+        fs.writeFileSync(path.join(serverRepoDir, 'scripts', 'build.sh'), '#!/bin/sh\necho ok\n', 'utf8');
+
+        const localCheckAttr = await localVM.simpleGit(localRepoDir).raw(['-c', 'core.quotepath=false', 'check-attr', '-a', '--', 'design.psd', 'scripts/build.sh']);
+        const serverCheckAttr = await serverVM.simpleGit(sshUrl).raw(['-c', 'core.quotepath=false', 'check-attr', '-a', '--', 'design.psd', 'scripts/build.sh']);
+        const localClassified = gitattributesHelper.classifyCheckedAttributes(gitattributesHelper.parseCheckAttrOutput(localCheckAttr));
+        const serverClassified = gitattributesHelper.classifyCheckedAttributes(gitattributesHelper.parseCheckAttrOutput(serverCheckAttr));
+
+        await localVM.simpleGit(localRepoDir).raw(['add', '--renormalize', '.']);
+        await serverVM.simpleGit(sshUrl).raw(['add', '--renormalize', '.']);
+
+        if (JSON.stringify(localClassified.lfsFiles) === JSON.stringify(serverClassified.lfsFiles) &&
+            localClassified.lfsFiles.includes('design.psd') &&
+            JSON.stringify(localClassified.otherAttrFiles) === JSON.stringify(serverClassified.otherAttrFiles) &&
+            localClassified.otherAttrFiles.some(e => e.filePath === 'scripts/build.sh')) {
+            assertPass('22: git check-attr -a and git add --renormalize . match identically for local and SSH');
+        } else {
+            assertFail('22: check-attr / renormalize parity mismatch',
+                `local=${JSON.stringify(localClassified)} server=${JSON.stringify(serverClassified)}`);
+        }
+
+        // -------------------------------------------------------------
+        // Test 23: fs_existsSync & fs_getFileSizes 3-Way Parity (Local fs vs SFTP vs SFTP-fallback)
+        // -------------------------------------------------------------
+        const pool = require(path.join(REPO_ROOT, 'ssh_folder/ssh-connection-pool.js')).getSshConnectionPool();
+        const origGetSftp = pool._getSftp.bind(pool);
+        const mapToSortedJson = (m) => JSON.stringify(Array.from(m.entries()).sort((a, b) => a[0].localeCompare(b[0])));
+
+        const localExistsRepo = await sshLib.fs_existsSync(localRepoDir);
+        const serverExistsRepo = await sshLib.fs_existsSync(sshUrl);
+        const localExistsFile = await sshLib.fs_existsSync(path.join(localRepoDir, 'assets', 'logo.bin'));
+        const serverExistsFile = await sshLib.fs_existsSync(`${sshUrl}/assets/logo.bin`);
+        const localMissingFile = await sshLib.fs_existsSync(path.join(localRepoDir, 'no_such_file.xyz'));
+        const serverMissingFile = await sshLib.fs_existsSync(`${sshUrl}/no_such_file.xyz`);
+
+        const sizeTargets = ['assets/logo.bin', 'file with spaces.txt', 'no_such_file.xyz'];
+        const localSizes = await sshLib.fs_getFileSizes(localRepoDir, sizeTargets);
+        const serverSizes = await sshLib.fs_getFileSizes(sshUrl, sizeTargets);
+
+        let fallbackExistsRepo, fallbackExistsFile, fallbackMissingFile, fallbackSizes;
+        try {
+            pool._getSftp = async () => { throw new Error('Unable to start subsystem: sftp'); };
+            fallbackExistsRepo = await sshLib.fs_existsSync(sshUrl);
+            fallbackExistsFile = await sshLib.fs_existsSync(`${sshUrl}/assets/logo.bin`);
+            fallbackMissingFile = await sshLib.fs_existsSync(`${sshUrl}/no_such_file.xyz`);
+            fallbackSizes = await sshLib.fs_getFileSizes(sshUrl, sizeTargets);
+        } finally {
+            pool._getSftp = origGetSftp;
+        }
+
+        if (localExistsRepo === true && serverExistsRepo === true && fallbackExistsRepo === true &&
+            localExistsFile === true && serverExistsFile === true && fallbackExistsFile === true &&
+            localMissingFile === false && serverMissingFile === false && fallbackMissingFile === false &&
+            localSizes.get('assets/logo.bin') === binaryPayload.length &&
+            mapToSortedJson(localSizes) === mapToSortedJson(serverSizes) &&
+            mapToSortedJson(localSizes) === mapToSortedJson(fallbackSizes)) {
+            assertPass('23: fs_existsSync() and fs_getFileSizes() match identically across local fs, SFTP, and SFTP-fallback');
+        } else {
+            assertFail('23: fs_existsSync / fs_getFileSizes 3-way parity mismatch',
+                `exists: ${localExistsRepo}/${serverExistsRepo}/${fallbackExistsRepo}, ${localExistsFile}/${serverExistsFile}/${fallbackExistsFile}, ${localMissingFile}/${serverMissingFile}/${fallbackMissingFile}; ` +
+                `sizes: local=${mapToSortedJson(localSizes)} sftp=${mapToSortedJson(serverSizes)} fallback=${mapToSortedJson(fallbackSizes)}`);
+        }
+
+        // -------------------------------------------------------------
+        // Test 24: File Read/Write Round-Trip 3-Way Parity (fs vs SFTP vs SFTP-fallback)
+        // -------------------------------------------------------------
+        const localSshTempDir = path.join(tmpBaseDir, 'ssh_temp');
+        fs.mkdirSync(localSshTempDir, { recursive: true });
+        global.SSH_TEMP_FILE_LOCATION = localSshTempDir;
+
+        const spacedRel = 'sub dir/my notes.txt';
+        fs.mkdirSync(path.join(localRepoDir, 'sub dir'), { recursive: true });
+        fs.mkdirSync(path.join(serverRepoDir, 'sub dir'), { recursive: true });
+        fs.writeFileSync(path.join(localRepoDir, spacedRel), 'initial\n', 'utf8');
+        fs.writeFileSync(path.join(serverRepoDir, spacedRel), 'initial\n', 'utf8');
+
+        const downloadedPath = await sshLib.sshGet(sshUrl, spacedRel);
+        const downloadedContent = fs.readFileSync(downloadedPath, 'utf8');
+        const updatedContent = 'updated via SFTP round-trip\n';
+        fs.writeFileSync(path.join(localRepoDir, spacedRel), updatedContent, 'utf8');
+        fs.writeFileSync(downloadedPath, updatedContent, 'utf8');
+        await sshLib.sshPut(sshUrl, spacedRel);
+
+        const localFinalContent = fs.readFileSync(path.join(localRepoDir, spacedRel), 'utf8');
+        const serverSftpContent = fs.readFileSync(path.join(serverRepoDir, spacedRel), 'utf8');
+
+        let fallbackDownloadedContent, serverFallbackContent;
+        const fallbackContent = 'updated via no-SFTP fallback round-trip\n';
+        try {
+            pool._getSftp = async () => { throw new Error('Unable to start subsystem: sftp'); };
+            const fbDownloadedPath = await sshLib.sshGet(sshUrl, spacedRel);
+            fallbackDownloadedContent = fs.readFileSync(fbDownloadedPath, 'utf8');
+            fs.writeFileSync(path.join(localRepoDir, spacedRel), fallbackContent, 'utf8');
+            fs.writeFileSync(fbDownloadedPath, fallbackContent, 'utf8');
+            await sshLib.sshPut(sshUrl, spacedRel);
+            serverFallbackContent = fs.readFileSync(path.join(serverRepoDir, spacedRel), 'utf8');
+        } finally {
+            pool._getSftp = origGetSftp;
+        }
+        const localFallbackContent = fs.readFileSync(path.join(localRepoDir, spacedRel), 'utf8');
+
+        if (downloadedContent === 'initial\n' &&
+            localFinalContent === updatedContent &&
+            serverSftpContent === updatedContent &&
+            fallbackDownloadedContent === updatedContent &&
+            localFallbackContent === fallbackContent &&
+            serverFallbackContent === fallbackContent) {
+            assertPass('24: File read/write round-trip (fs vs SFTP vs SFTP-fallback) with spaced paths matches byte-for-byte');
+        } else {
+            assertFail('24: File round-trip 3-way parity mismatch',
+                `sftp=${JSON.stringify(serverSftpContent)} fallback=${JSON.stringify(serverFallbackContent)}`);
         }
 
     } catch (err) {

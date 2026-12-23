@@ -19,6 +19,9 @@
 ---
 
 ### 📋 Current Status & Tasks
+* **Extended Local-vs-SSH Parity Tests & SFTP Fallback**:
+  - Extended `automated-tests/non_gui/git_client/test_03_local_vs_server_parity.js` from 17 to 24 parity tests covering write Git ops (`add`, `commit` with quotes/spaces, `stash`, `stash pop`, `checkout --`), remote sync (`remote add`, `push`, `fetch`, `behind` detection, `pull`), merge conflict detection/resolution, binary `--numstat` & `ls-tree -l` size parsing, `.gitattributes` `check-attr -a` & `add --renormalize .`, and 3-way parity (`Local === SFTP === SFTP-fallback`) for `fs_existsSync()`, `fs_getFileSizes()`, and `fs`/`sshGet`/`sshPut` round-trips.
+  - Added `execCommand` POSIX `ls -ndL` fallback to `getFileSizes()` in `ssh_folder/ssh-connection-pool.js` for SSH servers without SFTP subsystem, enabled `Subsystem sftp internal-sftp` in `automated-tests/ssh_test_server.sh`, and added `automated-tests/non_gui/ssh/test_09_ssh_no_sftp_fallback.js` to explicitly test all non-SFTP fallbacks (9/9 `ssh` suites and 5/5 `git_client` suites passing).
 * **Settings `Attributes (LFS)` (.gitattributes) Tab & Editor**:
   - Reordered Settings Repository tool tabs in `settings.html`, `settings.css`, and `HELP/Settings.html` into two visually separated rounded tab groups (`Software (this repo)` → `Clone` → `Add Repo` → `Remote`, then spaced muted-grey `Pro:` label + `Ignore` → `Attributes (LFS)`).
   - Added `#gitAttributesDiv` (`Attributes (LFS)` tab) with `.gitattributes` preview (`#gitattributesText`), Git LFS status summary (`#gitattributesLfsStatus`), and `openGitattributesEditor()` in `settings.js` (with `isRepoLfsEnabledAsync()` / `sshLfsStatusCache` supporting both local and SSH repos in the Repository table LFS badge and System Info, plus comment-safe `hasLfsRule()`).

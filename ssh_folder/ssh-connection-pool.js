@@ -767,20 +767,46 @@ class SshConnectionPool {
         const baseRemote = (params.remotePath || '').replace(/\/+$/, '');
 
         await this._withConnection(params, 20000, async (entry) => {
-            const sftp = await this._getSftp(entry);
-            const CONCURRENCY = 20;
-            for (let i = 0; i < paths.length; i += CONCURRENCY) {
-                const batch = paths.slice(i, i + CONCURRENCY);
-                await Promise.all(batch.map((relPath) => new Promise((resolve) => {
-                    const cleanRel = String(relPath).replace(/\\/g, '/').replace(/^\/+/, '');
-                    const fullRemote = baseRemote ? `${baseRemote}/${cleanRel}` : cleanRel;
-                    sftp.stat(fullRemote, (err, st) => {
-                        if (!err && st && typeof st.size === 'number' && (typeof st.isFile !== 'function' || st.isFile())) {
-                            sizes.set(relPath, st.size);
+            try {
+                const sftp = await this._getSftp(entry);
+                const CONCURRENCY = 20;
+                for (let i = 0; i < paths.length; i += CONCURRENCY) {
+                    const batch = paths.slice(i, i + CONCURRENCY);
+                    await Promise.all(batch.map((relPath) => new Promise((resolve) => {
+                        const cleanRel = String(relPath).replace(/\\/g, '/').replace(/^\/+/, '');
+                        const fullRemote = baseRemote ? `${baseRemote}/${cleanRel}` : cleanRel;
+                        sftp.stat(fullRemote, (err, st) => {
+                            if (!err && st && typeof st.size === 'number' && (typeof st.isFile !== 'function' || st.isFile())) {
+                                sizes.set(relPath, st.size);
+                            }
+                            resolve();
+                        });
+                    })));
+                }
+            } catch (sftpErr) {
+                const CONCURRENCY = 20;
+                for (let i = 0; i < paths.length; i += CONCURRENCY) {
+                    const batch = paths.slice(i, i + CONCURRENCY);
+                    const checks = batch.map((relPath, idx) => {
+                        const cleanRel = String(relPath).replace(/\\/g, '/').replace(/^\/+/, '');
+                        const fullRemote = baseRemote ? `${baseRemote}/${cleanRel}` : cleanRel;
+                        const q = shellQuoteSingle(fullRemote);
+                        return `out=$(ls -ndL -- ${q} 2>/dev/null) && printf '${idx}:%s\\n' "$out"`;
+                    }).join('; ');
+                    const res = await this.execCommand(sshUrl, checks, { sshKey, timeoutMs: 15000 });
+                    if (res.stdout) {
+                        for (const line of res.stdout.split(/\r?\n/)) {
+                            const m = line.match(/^(\d+):-\S*\s+\S+\s+\S+\s+\S+\s+(\d+)\s/);
+                            if (m) {
+                                const idx = parseInt(m[1], 10);
+                                const size = parseInt(m[2], 10);
+                                if (idx >= 0 && idx < batch.length && Number.isFinite(size)) {
+                                    sizes.set(batch[idx], size);
+                                }
+                            }
                         }
-                        resolve();
-                    });
-                })));
+                    }
+                }
             }
         });
         return sizes;

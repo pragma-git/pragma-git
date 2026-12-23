@@ -78,6 +78,10 @@ function print_suite_description() {
             echo "   Tests persistent ssh2 connection multiplexing, stale-socket auto-reconnect, and 0777 NTFS keys."
             echo "   Verifies ~/.ssh/config Host alias resolution (HostName, User, Port, IdentityFile)."
             ;;
+        test_09_ssh_no_sftp_fallback.js)
+            echo "   Tests all ssh2 pool execCommand fallbacks when SFTP subsystem is unavailable."
+            echo "   Verifies fs_mkdir, fs_existsSync, sshPut, sshPutSimple, sshGet, sshLs, and fs_getFileSizes."
+            ;;
     esac
 }
 
