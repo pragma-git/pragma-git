@@ -163,6 +163,18 @@ try {
         lsSizes.get('assets/icon.png') === 1024 && !lsSizes.has('submod'),
         'parseLsTreeSizes parses blob byte sizes and skips submodule entries'
     );
+
+    const lfsPointer = [
+        'version https://git-lfs.github.com/spec/v1',
+        'oid sha256:4d7a214614ab2935c943f9e0ff69d22eadbb8f32b1258daaa5e2ca24d17e2393',
+        'size 12582912',
+        ''
+    ].join('\n');
+    assert(
+        helper.parseLfsPointerSize(lfsPointer) === 12582912 &&
+        helper.parseLfsPointerSize('plain text file\nsize 100\n') === null,
+        'parseLfsPointerSize extracts real byte size from LFS pointers and ignores regular text'
+    );
 } finally {
     fs.rmSync(tmpRepo, { recursive: true, force: true });
 }

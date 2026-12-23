@@ -12,7 +12,7 @@ var fs = require('fs');
 const nodePath = require('path');
 const { exec, execFile } = require('child_process');
 const util = require('util_module');
-const { chunkFilePaths, parseLsTreeSizes, formatFileSize } = require('./lib/gitattributesHelper.js');
+const { chunkFilePaths, parseLsTreeEntries, parseLfsPointerSize, formatFileSize } = require('./lib/gitattributesHelper.js');
         
 const pathsep = require('path').sep;  // Os-dependent path separator
         
@@ -1107,19 +1107,37 @@ async function createFileTable(status_data) {
     const currentRepoKey = (currentRepo && currentRepo.sshKey) || '';
 
     let fileSizeMap = new Map();
+    let lfsPointerFiles = new Set();
     if (visibleFiles.length > 0 && currentRepoFolder) {
         if (localState.mode == 'HISTORY' && localState.historyHash) {
+            const lfsCandidates = [];
             for (const chunk of chunkFilePaths(visibleFiles)) {
                 try {
                     const lsOut = await simpleGit(currentRepoFolder).raw([
                         '-c', 'core.quotepath=false', 'ls-tree', '-l', localState.historyHash, '--', ...chunk
                     ]);
-                    for (const [f, sz] of parseLsTreeSizes(lsOut).entries()) {
-                        fileSizeMap.set(f, sz);
+                    for (const [f, entry] of parseLsTreeEntries(lsOut).entries()) {
+                        fileSizeMap.set(f, entry.size);
+                        if (entry.size >= 80 && entry.size <= 256 && entry.sha) {
+                            lfsCandidates.push({ file: f, sha: entry.sha });
+                        }
                     }
                 } catch (e) {
                     console.warn('ls-tree size lookup error:', e);
                 }
+            }
+            for (let cIdx = 0; cIdx < lfsCandidates.length; cIdx += 10) {
+                const batch = lfsCandidates.slice(cIdx, cIdx + 10);
+                await Promise.all(batch.map(async ({ file: candFile, sha }) => {
+                    try {
+                        const blobText = await simpleGit(currentRepoFolder).raw(['show', sha]);
+                        const realSize = parseLfsPointerSize(blobText);
+                        if (typeof realSize === 'number') {
+                            fileSizeMap.set(candFile, realSize);
+                            lfsPointerFiles.add(candFile);
+                        }
+                    } catch (_) {}
+                }));
             }
         } else if (typeof fs_getFileSizes === 'function') {
             fileSizeMap = await fs_getFileSizes(currentRepoFolder, visibleFiles, currentRepoKey);
@@ -1404,7 +1422,16 @@ async function createFileTable(status_data) {
             let sizeCell = row.insertCell();
             sizeCell.setAttribute('class', 'sizeCol');
             const sizeBytes = fileSizeMap.get(file);
-            sizeCell.textContent = (typeof sizeBytes === 'number') ? formatFileSize(sizeBytes) : '—';
+            if (typeof sizeBytes === 'number') {
+                if (lfsPointerFiles.has(file)) {
+                    sizeCell.textContent = `${formatFileSize(sizeBytes)} (LFS)`;
+                    sizeCell.title = 'Git LFS object size resolved from historical LFS pointer';
+                } else {
+                    sizeCell.textContent = formatFileSize(sizeBytes);
+                }
+            } else {
+                sizeCell.textContent = '—';
+            }
 
             // Internal functions
 
