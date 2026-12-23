@@ -2503,6 +2503,9 @@ function refreshCurrentRepoLfsBadge(contentOverride) {
         if (typeof updateProjectFolderInfo === 'function') {
             updateProjectFolderInfo();
         }
+        if (opener && typeof opener.updateLfsBadge === 'function') {
+            opener.updateLfsBadge();
+        }
     } catch (err) {
         console.warn('Error refreshing LFS badge:', err);
     }

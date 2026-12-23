@@ -436,6 +436,55 @@ body.dark .top-titlebar-ci-badge {
   color: var(--titlebar-hover-text);
 }
 
+.top-titlebar-lfs-badge {
+  display: none;
+  position: relative;
+  vertical-align: middle;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  margin-left: 4px;
+  margin-right: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  line-height: 0;
+  color: var(--titlebar-text);
+  top: 1.5px;
+  transition: opacity 0.15s;
+}
+
+.top-titlebar-lfs-badge svg {
+  display: inline-block;
+  vertical-align: middle;
+  overflow: visible;
+}
+
+.top-titlebar-lfs-badge svg rect {
+  fill: currentColor;
+  fill-opacity: 0.08;
+  stroke: currentColor;
+  stroke-opacity: 0.45;
+  stroke-width: 1;
+  transition: stroke-opacity 0.15s, fill-opacity 0.15s;
+}
+
+.top-titlebar-lfs-badge svg text {
+  fill: currentColor;
+}
+
+.top-titlebar-lfs-badge:hover svg rect {
+  fill-opacity: 0.16;
+  stroke-opacity: 0.9;
+}
+
+.top-titlebar-lfs-badge.top-titlebar-lfs-warning {
+  color: #d97706;
+}
+
+body.dark .top-titlebar-lfs-badge.top-titlebar-lfs-warning {
+  color: #f59e0b;
+}
+
 .top-titlebar-tag-icon
  {
   position: absolute;
