@@ -38,6 +38,9 @@
             The <code>.gitattributes</code> file defines path-specific Git behavior such as <b>Git LFS</b> tracking, binary file handling, and line-ending normalization.
             Pragma-git includes an editor with a live preview so you can immediately verify which repository files match each rule.
         </p>
+        <p>
+            <b>Note:</b> This editor manages the top-level (repository root) <code>.gitattributes</code> file. You can still target files in any subfolder from it (for example <code>assets/*.psd</code> or <code>scripts/**</code>), and the live Preview also reflects any existing subfolder <code>.gitattributes</code> files.
+        </p>
         <ul>
             <li><b>Quick-add rule bar</b>: Enter a file pattern (for example <code>*.psd</code>, <code>*.zip</code>, or <code>assets/**</code>), pick a preset (such as <b>Git LFS</b>, <b>Binary</b>, or <b>Text (LF)</b>), and click <button>Add rule</button>.</li>
             <li><b>.gitattributes editor field</b>: Edit rules directly with live preview updates.</li>
