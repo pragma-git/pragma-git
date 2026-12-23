@@ -5,12 +5,13 @@
         border: 1px solid var(--help-card-border);
         padding: 8px 12px;
         text-align: left;
+        vertical-align: top;
     }
 
     .help-doc table {
         border-collapse: collapse;
         width: 100%;
-        margin: 8px 0 4px 0;
+        margin: 8px 0 8px 0;
     }
 
     .help-doc img {
@@ -29,17 +30,22 @@
         background: var(--help-code-bg);
         border-radius: 0 4px 4px 0;
     }
+
+    .help-doc .flag-col {
+        white-space: nowrap;
+        width: 1%;
+    }
 </style>
 
 <div class="help-doc">
     <div class="help-card">
         <h2>The Pragma-git .gitattributes &amp; Git LFS Editor</h2>
         <p>
-            The <code>.gitattributes</code> file defines path-specific Git behavior such as <b>Git LFS</b> tracking, binary file handling, and line-ending normalization.
-            Pragma-git includes an editor with a live preview so you can immediately verify which repository files match each rule.
+            The <code>.gitattributes</code> file tells Git how to handle specific files or file types — for example, storing large files with <b>Git LFS</b>, treating files as binary, or keeping line endings consistent across macOS, Linux, and Windows.
+            Pragma-git's editor includes a live <b>Preview</b> so you can immediately verify which files in your repository match each rule.
         </p>
         <p>
-            <b>Note:</b> This editor manages the top-level (repository root) <code>.gitattributes</code> file. You can still target files in any subfolder from it (for example <code>assets/*.psd</code> or <code>scripts/**</code>), and the live Preview also reflects any existing subfolder <code>.gitattributes</code> files.
+            <b>Note:</b> This editor edits the top-level (repository root) <code>.gitattributes</code> file. You can still target files inside subfolders from it (for example <code>assets/*.psd</code> or <code>scripts/**</code>), and the live Preview also reflects any existing subfolder <code>.gitattributes</code> files.
         </p>
         <ul>
             <li><b>Quick-add rule bar</b>: Enter a file pattern (for example <code>*.psd</code>, <code>*.zip</code>, or <code>assets/**</code>), pick a preset (such as <b>Git LFS</b>, <b>Binary</b>, or <b>Text (LF)</b>), and click <button>Add rule</button>.</li>
@@ -49,54 +55,219 @@
                 <button>Renormalize <img height="12" width="12" src="../images/warning.png"></button>:
                 Re-applies <code>.gitattributes</code> rules (including Git LFS filters and line-ending rules) to files that are already tracked in the repository.
             </li>
-            <li><b>Preview</b>: Shows Git LFS availability, files matched by <code>filter=lfs</code> (and whether they are already stored in LFS or need Renormalize), large local files (&ge; 10 MB) not yet tracked by LFS, other attribute matches, and currently modified/staged files.</li>
+            <li><b>Preview</b>: Shows Git LFS availability, files matched by <code>filter=lfs</code> (and whether they are already stored in LFS or need Renormalize), large files (&ge; 10 MB) not yet tracked by LFS, other attribute matches, and currently modified/staged files.</li>
         </ul>
     </div>
 
     <div class="help-card">
-        <h2>Common .gitattributes rules</h2>
+        <h2>How a .gitattributes rule works</h2>
         <p>
-            Full Git documentation:
-            <a href="https://git-scm.com/docs/gitattributes" onclick="require('nw.gui').Shell.openExternal(this.href);return false;">https://git-scm.com/docs/gitattributes</a>
+            Each non-empty line in <code>.gitattributes</code> has two parts: a <b>file pattern</b> followed by one or more space-separated <b>flags (attributes)</b>:
         </p>
+        <blockquote>
+            <code>&lt;pattern&gt; &nbsp;&lt;flag1&gt; &nbsp;&lt;flag2&gt; &nbsp;...</code>
+        </blockquote>
 
+        <h3>1. File patterns (which files are matched)</h3>
+        <ul>
+            <li><b>Extension anywhere in the repo</b> (no <code>/</code>): <code>*.psd</code> or <code>*.jar</code> matches that file type in <i>every</i> folder.</li>
+            <li><b>Specific folder only</b> (contains <code>/</code>): <code>libs/*.jar</code> matches <code>.jar</code> files directly inside <code>libs/</code> only (<code>*</code> does not cross into subfolders).</li>
+            <li><b>Folder and all subfolders</b>: <code>assets/**</code> or <code>assets/**/*.png</code> matches files inside <code>assets/</code> at any depth.</li>
+            <li><b>Comments</b>: Any line starting with <code>#</code> (for example <code>#*.jar ...</code>) is ignored by Git.</li>
+            <li><b>Order &amp; overrides</b>: If multiple lines match the same file, <b>later lines win</b>. A <code>.gitattributes</code> file inside a subfolder (or <code>.git/info/attributes</code>) overrides the root <code>.gitattributes</code>.</li>
+        </ul>
+
+        <h3>2. Flag syntax (what the prefixes mean)</h3>
+        <p>
+            Every flag after the pattern uses one of four forms:
+        </p>
         <table>
             <tr>
-                <th>Example rule</th>
+                <th class="flag-col">Form</th>
+                <th class="flag-col">Example</th>
+                <th>Meaning</th>
+            </tr>
+            <tr>
+                <td class="flag-col"><code>flag</code></td>
+                <td class="flag-col"><code>text</code>, <code>export-ignore</code></td>
+                <td><b>Set (ON):</b> Enables the attribute on matching files.</td>
+            </tr>
+            <tr>
+                <td class="flag-col"><code>-flag</code></td>
+                <td class="flag-col"><code>-text</code>, <code>-diff</code></td>
+                <td><b>Unset (OFF):</b> Explicitly turns the attribute off. For example, <code>-text</code> means <i>"this is NOT text — never convert line endings."</i></td>
+            </tr>
+            <tr>
+                <td class="flag-col"><code>flag=value</code></td>
+                <td class="flag-col"><code>eol=lf</code>, <code>filter=lfs</code></td>
+                <td><b>Set to a value:</b> Configures the attribute with a specific driver or setting.</td>
+            </tr>
+            <tr>
+                <td class="flag-col"><code>!flag</code></td>
+                <td class="flag-col"><code>!text</code></td>
+                <td><b>Unspecified (Reset):</b> Cancels an earlier rule for that attribute and falls back to Git's default behavior.</td>
+            </tr>
+        </table>
+        <p>
+            A single line can list <b>multiple flags</b> separated by spaces — Git applies all of them together to every file that matches the pattern.
+        </p>
+    </div>
+
+    <div class="help-card">
+        <h2>Git LFS (Large File Storage)</h2>
+        <p>
+            Regular Git stores every version of every file inside the repository history. For large binary files (such as design files, datasets, videos, or compiled libraries), this quickly makes repositories slow to clone.
+            <b>Git LFS</b> solves this by storing a tiny text <i>pointer</i> in Git while keeping the actual binary file in separate LFS storage.
+        </p>
+        <p>
+            A standard Git LFS rule combines a <b>file pattern</b> (any of the pattern forms explained above) with <b>four flags</b> on one line — for example, to track all <code>.psd</code> files:
+        </p>
+        <blockquote>
+            <code>*.psd filter=lfs diff=lfs merge=lfs -text</code>
+        </blockquote>
+
+        <h3>What each part of the LFS rule does</h3>
+        <table>
+            <tr>
+                <th class="flag-col">Part</th>
+                <th>Role</th>
+            </tr>
+            <tr>
+                <td class="flag-col"><code>*.psd</code></td>
+                <td><b>Example file pattern:</b> Matches all <code>.psd</code> files anywhere in the repository. Replace this with any file pattern from <i>How a .gitattributes rule works</i> above (such as <code>*.zip</code>, <code>libs/*.jar</code>, or <code>assets/**</code>).</td>
+            </tr>
+            <tr>
+                <td class="flag-col"><code>filter=lfs</code></td>
+                <td><b>Storage filter (the core LFS flag):</b> Automatically swaps large files for small LFS pointers on commit (<i>clean</i>) and restores the real files on checkout (<i>smudge</i>).</td>
+            </tr>
+            <tr>
+                <td class="flag-col"><code>diff=lfs</code></td>
+                <td>
+                    <b>Diff driver:</b> Tells command-line <code>git diff</code> to compare the small LFS pointers (checksum and file size) instead of dumping raw binary data.
+                    In Pragma-git's Modified Files window, clicking <code>(diff)</code> passes the two real file versions to your configured difftool: for a <b>text</b> file in LFS (such as a large <code>.csv</code> or <code>.json</code>) you will see a normal text diff, whereas for a <b>binary</b> file (such as <code>.psd</code>, <code>.png</code>, or <code>.jar</code>) a standard text diff tool cannot show a meaningful diff — use <code>(view*)</code> to open it in your OS default app (or <b>Shift+click</b> <code>(view*)</code> to open the previous version).
+                </td>
+            </tr>
+            <tr>
+                <td class="flag-col"><code>merge=lfs</code></td>
+                <td><b>Merge driver:</b> Tells Git to use Git LFS's merge handler when two branches modify the same LFS file.</td>
+            </tr>
+            <tr>
+                <td class="flag-col"><code>-text</code></td>
+                <td><b>Disable line-ending conversion:</b> Unsets <code>text</code> so Git never modifies <code>CRLF</code>/<code>LF</code> bytes inside the file.</td>
+            </tr>
+        </table>
+
+        <h3>How remotes handle LFS files</h3>
+        <ul>
+            <li><b>Push (upload):</b> When you push a commit, Git sends the tiny text pointer to the normal Git repository, while <code>git-lfs</code> uploads the actual large file to the remote host's separate <b>LFS object storage</b>.</li>
+            <li><b>Clone &amp; pull (download):</b> Git downloads the normal history and pointers, and <code>git-lfs</code> automatically fetches the real files for the checked-out commit (so you don't have to download every historical version of large files).</li>
+            <li><b>Supported hosts &amp; quotas:</b> GitHub, GitLab, Bitbucket, and Gitea support Git LFS out of the box, though some free plans have LFS storage and monthly bandwidth limits. Plain bare Git repositories over SSH without an LFS server do <i>not</i> support LFS uploads.</li>
+            <li><b>If <code>git-lfs</code> is not installed:</b> Cloning or pulling still succeeds, but LFS-tracked files appear on disk as tiny ~130-byte text pointers instead of the real files. Pragma-git shows an amber <b>LFS</b> badge warning when <code>git-lfs</code> is missing, and automatically pulls the real files once <code>git-lfs</code> is installed.</li>
+        </ul>
+
+        <h3>Good to know when using Git LFS</h3>
+        <ul>
+            <li><b>Adding a rule for existing files:</b> Adding an LFS rule applies to future commits automatically. To convert files that are <i>already</i> tracked in Git into LFS pointers, click <button>Renormalize <img height="12" width="12" src="../images/warning.png"></button> and commit the staged changes.</li>
+            <li><b>Commenting out or deleting an LFS rule:</b> Prefixing a line with <code>#</code> (or deleting it) only affects <i>future</i> commits. Files that were already committed while the rule was active remain LFS pointers in Git until they are renormalized or migrated out of LFS.</li>
+        </ul>
+    </div>
+
+    <div class="help-card">
+        <h2>Other things you may want to do</h2>
+        <p>
+            Beyond Git LFS, <code>.gitattributes</code> is commonly used to prevent binary corruption, fix cross-platform line-ending issues, hide noisy diffs, and keep release archives clean.
+        </p>
+
+        <h3>1. Treat non-LFS files as binary</h3>
+        <blockquote>
+            <code>*.png binary</code>
+        </blockquote>
+        <p>
+            Use this for binary files (images, PDFs, archives, compiled assets) that you keep in normal Git rather than LFS.
+            <code>binary</code> is a built-in Git shorthand (macro) that actually applies <b>three flags at once</b>: <code>-diff -merge -text</code>:
+        </p>
+        <table>
+            <tr>
+                <th class="flag-col">Expanded flag</th>
                 <th>Effect</th>
             </tr>
             <tr>
-                <td><code>*.psd filter=lfs diff=lfs merge=lfs -text</code></td>
-                <td>Track all <code>.psd</code> files with <b>Git LFS</b> (replaces large binary blobs with lightweight LFS pointers).</td>
+                <td class="flag-col"><code>-diff</code></td>
+                <td>Turns off line-by-line text diffs (Git reports the binary files differ instead of printing unreadable characters).</td>
             </tr>
             <tr>
-                <td><code>*.png binary</code></td>
-                <td>Treat matching files as binary (disables text diff, text merge, and line-ending conversion).</td>
+                <td class="flag-col"><code>-merge</code></td>
+                <td>Turns off automatic 3-way text merging so Git never corrupts a binary file by inserting conflict markers.</td>
             </tr>
             <tr>
-                <td><code>* text=auto</code></td>
-                <td>Automatically detect text files and normalize line endings to LF in the repository.</td>
-            </tr>
-            <tr>
-                <td><code>*.sh text eol=lf</code></td>
-                <td>Force Unix LF line endings on checkout for shell scripts (even on Windows).</td>
-            </tr>
-            <tr>
-                <td><code>*.bat text eol=crlf</code></td>
-                <td>Force Windows CRLF line endings on checkout for batch scripts.</td>
-            </tr>
-            <tr>
-                <td><code># This is a comment</code></td>
-                <td>A comment line starting with <code>#</code>.</td>
+                <td class="flag-col"><code>-text</code></td>
+                <td>Turns off <code>CRLF</code>/<code>LF</code> line-ending conversion so every byte is preserved verbatim.</td>
             </tr>
         </table>
+
+        <h3>2. Keep line endings consistent across macOS, Linux, and Windows</h3>
+        <p>
+            Windows uses <code>CRLF</code> (<code>\r\n</code>) line endings while macOS and Linux use <code>LF</code> (<code>\n</code>). Without rules, developers on different operating systems can accidentally produce huge diffs or broken scripts.
+        </p>
+
+        <blockquote>
+            <code>* text=auto</code>
+        </blockquote>
+        <ul>
+            <li><code>*</code> — matches all files in the repository.</li>
+            <li><code>text=auto</code> — lets Git automatically guess whether each file is text or binary; detected text files are stored with <code>LF</code> inside the repository while binary files are left untouched.</li>
+        </ul>
+
+        <blockquote>
+            <code>*.sh text eol=lf</code>
+        </blockquote>
+        <ul>
+            <li><code>*.sh</code> — matches shell scripts anywhere in the repository.</li>
+            <li><code>text</code> — explicitly marks these files as text (enables line-ending normalization even if Git's auto-detection is unsure).</li>
+            <li><code>eol=lf</code> — forces Unix <code>LF</code> line endings on checkout on <i>all</i> operating systems, including Windows (where <code>CRLF</code> breaks Unix/Git Bash shell scripts).</li>
+        </ul>
+
+        <blockquote>
+            <code>*.bat text eol=crlf</code>
+        </blockquote>
+        <ul>
+            <li><code>*.bat</code> — matches Windows batch scripts anywhere in the repository.</li>
+            <li><code>text</code> — explicitly marks these files as text.</li>
+            <li><code>eol=crlf</code> — forces Windows <code>CRLF</code> line endings on checkout on <i>all</i> operating systems.</li>
+        </ul>
+
+        <h3>3. Suppress noisy diffs on generated or minified files</h3>
+        <blockquote>
+            <code>*.min.js -diff</code>
+        </blockquote>
+        <ul>
+            <li><code>*.min.js</code> — matches minified JavaScript files (or lockfiles/generated bundles).</li>
+            <li><code>-diff</code> — keeps the file stored as normal text in Git, but stops <code>git diff</code> from displaying massive single-line diffs.</li>
+        </ul>
+
+        <h3>4. Exclude development files from release archives</h3>
+        <blockquote>
+            <code>tests/ export-ignore</code><br />
+            <code>.github/ export-ignore</code>
+        </blockquote>
+        <ul>
+            <li><code>tests/</code>, <code>.github/</code> — matches those folders.</li>
+            <li><code>export-ignore</code> — keeps the files tracked in Git as usual, but omits them when creating a zip/tarball with <code>git archive</code> (including GitHub's source zip/tarball downloads).</li>
+        </ul>
+
+        <p style="margin-top: 10px;">
+            Full documentation:
+            <a href="https://git-scm.com/docs/gitattributes" onclick="require('nw.gui').Shell.openExternal(this.href);return false;">Git .gitattributes reference</a>
+            &nbsp;|&nbsp;
+            <a href="https://git-lfs.com" onclick="require('nw.gui').Shell.openExternal(this.href);return false;">Git LFS documentation</a>
+        </p>
     </div>
 
     <div class="help-card">
         <h2>Already tracked files &amp; Renormalize</h2>
         <p>
-            Adding a new rule to <code>.gitattributes</code> (such as <code>filter=lfs</code> or <code>eol=lf</code>) automatically applies to newly added or modified files,
-            but does <b>not</b> retroactively re-filter files that are already tracked in Git's index.
+            Adding or changing a rule in <code>.gitattributes</code> (such as <code>filter=lfs</code> or <code>eol=lf</code>) automatically applies to newly added or newly modified files,
+            but does <b>not</b> retroactively re-process files that are already committed in Git's index.
         </p>
         <p>
             Clicking <button>Renormalize <img height="12" width="12" src="../images/warning.png"></button> runs:
@@ -105,9 +276,9 @@
             <code>git add --renormalize .</code>
         </blockquote>
         <ul>
-            <li>Already-tracked files whose <code>.gitattributes</code> rules changed are re-filtered and staged for the next commit (for example, converting them into Git LFS pointers).</li>
+            <li>Already-tracked files whose <code>.gitattributes</code> rules changed are re-filtered and staged for your next commit (for example, converting existing large files into Git LFS pointers or fixing mixed line endings).</li>
             <li><b>History is not rewritten</b>: Earlier commits stay untouched, so this operation is safe and does not require a force push.</li>
-            <li><b>Reset</b> restores <code>.gitattributes</code> and runs <code>git reset</code> to undo any staged renormalize changes before committing.</li>
+            <li><b>Reset</b> restores <code>.gitattributes</code> to how it was before you opened the editor and runs <code>git reset</code> to undo any staged renormalize changes before committing.</li>
         </ul>
     </div>
 </div>

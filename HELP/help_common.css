@@ -99,6 +99,12 @@ body.dark .help-doc {
     padding: 0 2px;
 }
 
+.help-doc table {
+    font-size: inherit;
+    line-height: inherit;
+    color: inherit;
+}
+
 .help-doc kbd {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 11.5px;
