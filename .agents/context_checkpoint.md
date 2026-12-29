@@ -19,6 +19,11 @@
 ---
 
 ### 📋 Current Status & Tasks
+* **Graph Swimlane & 0-Commit Branch Fix (`graph.js`)**:
+  - Fixed Pass 1 branch assignment in `drawGraph()` (`graph.js`) so `refs/notes/branchname` (`noteInThisRow`) takes precedence over live `decoration` pointers (`HEAD -> new-branch`), preventing unadvanced 0-commit branches created at older commits from stealing their base commit's swimlane.
+  - Added `parseDecorationBranches()`, `selectBranchFromCandidates()`, and `getBranchFromDecoration()` in `graph.js` to parse exact decoration ref tokens (ignoring `tag: ...` and bare `HEAD`, avoiding substring false positives) and prefer already-registered or non-`HEAD` local branches when multiple refs point to the same commit.
+  - Added `commit.unadvancedBranches` / `unadvancedBranchColors` tracking in `drawGraph` Pass 3 with an overlapping secondary circle in `drawNode()`, `(branched here, no commits yet)` details in `makePopupWindow()`, and clickable legend entries in `drawBranchColorHeader()` + `#headerBranchCircle`.
+  - Added `automated-tests/non_gui/app_function_calls/test_08_graph_branch_assignment.js` (8/8 `app_function_calls` suites passing).
 * **Extended Local-vs-SSH Parity Tests & SFTP Fallback**:
   - Extended `automated-tests/non_gui/git_client/test_03_local_vs_server_parity.js` from 17 to 24 parity tests covering write Git ops (`add`, `commit` with quotes/spaces, `stash`, `stash pop`, `checkout --`), remote sync (`remote add`, `push`, `fetch`, `behind` detection, `pull`), merge conflict detection/resolution, binary `--numstat` & `ls-tree -l` size parsing, `.gitattributes` `check-attr -a` & `add --renormalize .`, and 3-way parity (`Local === SFTP === SFTP-fallback`) for `fs_existsSync()`, `fs_getFileSizes()`, and `fs`/`sshGet`/`sshPut` round-trips.
   - Added `execCommand` POSIX `ls -ndL` fallback to `getFileSizes()` in `ssh_folder/ssh-connection-pool.js` for SSH servers without SFTP subsystem, enabled `Subsystem sftp internal-sftp` in `automated-tests/ssh_test_server.sh`, and added `automated-tests/non_gui/ssh/test_09_ssh_no_sftp_fallback.js` to explicitly test all non-SFTP fallbacks (9/9 `ssh` suites and 5/5 `git_client` suites passing).

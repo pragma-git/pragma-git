@@ -44,6 +44,7 @@
     var dateContent = '';   // This is where date output is collected for swim-lane version of Graph
     
     var branchNames;        // map  branchname => index 0, 1, 2, ... calculated in drawGraph
+    var unadvancedBranchColors; // map  0-commit branchName => colorFileName
     var mapVisibleBranchToTopCommit;  // map branchName to hash of newest commit
     var mapTopCommitToBranchName; // reverse, map first commit on branch to branchName
     var childMap ;          // Store mapping from parent to child hashes
@@ -523,6 +524,16 @@ function makeMouseOverNodeCallbacks(){  // Callbacks to show info on mouseover c
                  </h2>` 
                  
             html += '<HR><BR>'   
+
+            if (commit.unadvancedBranches && commit.unadvancedBranches.length > 0) {
+                for (const extraBranch of commit.unadvancedBranches) {
+                    html += `<div style="margin: 2px 0 6px 6px; font-size: 12px; opacity: 0.9;">
+                        <img class="node" src="${extraBranch.colorFileName}" style="display:inline; position: unset; width: 11px; height: 11px; vertical-align: middle;"> &nbsp;
+                        <span>${extraBranch.name} <i>(branched here, no commits yet)</i></span>
+                    </div>`;
+                }
+                html += '<BR>';
+            }
             
                      
             
@@ -762,6 +773,7 @@ async function drawGraph( document, splitted, branchHistory, history){
             var dateContent = '';
             
             branchNames = new Map();   // Empty list of branch names
+            unadvancedBranchColors = new Map(); // Empty list of 0-commit branch colors
             
             // Add current branchName as first branch (will be to left)
             let branchName = opener.window.document.getElementById('top-titlebar-branch-text').innerText;
@@ -816,7 +828,7 @@ async function drawGraph( document, splitted, branchHistory, history){
                 thisCommit.notFoundInSearch     - true is the commits reachable from pragma-git ( false if on other branch, or filtered by search)
                 thisCommit.message              - commit message
                 thisCommit.decoration           - commit decoration (branch HEAD, tag, etc)
-                thisCommit.branchName           - derived from 1) Notes, 2) from decoration. Decoration wins if conflict.  If hidden this ""
+                thisCommit.branchName           - derived from 1) Notes, 2) from decoration (if Notes empty).  If hidden this ""
                 thisCommit.unknownBranchName    - if branch name not determined     ( pass 2 copies this to all in same branch)
                 thisCommit.hiddenBranchName     - if branch is hidden               ( pass 2 copies this to all in same branch)
                 thisCommit.y                    - row
@@ -909,22 +921,21 @@ async function drawGraph( document, splitted, branchHistory, history){
             
                 // If stored with committed
                 let branchName = noteInThisRow; // ("" if not stored in a git-note)
-                                
-                // Branch from decoration (find longest match to existing branch name)
-                if (decoration !== ''){
-                    sortedLocalBranchList.forEach( 
-                        (entry) => { 
-                            if ( entry.startsWith( 'remotes') ){
-                                entry = entry.substr(8);  // sortedLocalBranchList have long names -- remove 'remotes/'
-                            }
-                            
-                            if (decoration.includes(entry)  ) {  
-                                branchName = entry;
-                            }
-                        } 
-                    )      
-                    thisCommit.branchNameFromDecoration = branchName;
-                }  
+
+                // Branch from decoration (used only when no git-note is recorded,
+                // so unadvanced branch pointers like HEAD -> new-branch do not steal
+                // an existing commit's original branch lane)
+                let branchFromDecoration = '';
+                thisCommit.decorationBranches = [];
+                if (decoration !== '') {
+                    thisCommit.decorationBranches = parseDecorationBranches(decoration, sortedLocalBranchList);
+                    branchFromDecoration = selectBranchFromCandidates(thisCommit.decorationBranches, branchNames);
+                    thisCommit.branchNameFromDecoration = branchFromDecoration;
+                }
+
+                if (branchName === '' && branchFromDecoration !== '') {
+                    branchName = branchFromDecoration;
+                }
                 
                 // is topmost commit on a branch
                 let isTopCommit = ( ( !branchNames.has(branchName) && ( branchName !== "") ) || (row == 0) );   
@@ -1206,6 +1217,27 @@ async function drawGraph( document, splitted, branchHistory, history){
                     ).stroke({ color: '#888', width: 0.25}); 
   
 
+            // Identify unadvanced 0-commit local branches pointing to this commit
+            commit.unadvancedBranches = [];
+            if (commit.decorationBranches && commit.decorationBranches.length > 0) {
+                for (const candidate of commit.decorationBranches) {
+                    if (!candidate.isRemote && candidate.name !== commit.branchName && !branchNames.has(candidate.name)) {
+                        if (!unadvancedBranchColors.has(candidate.name)) {
+                            const colorIndex = NUMBER_OF_KNOWN_BRANCHES + unadvancedBranchColors.size;
+                            const colorName = colorImageNameDefinitions[colorIndex % colorImageNameDefinitions.length];
+                            unadvancedBranchColors.set(candidate.name, `images/circle_colors/circle_${colorName}.png`);
+                        }
+                        if (showBranch(candidate.name) && !mapVisibleBranchToTopCommit.has(candidate.name)) {
+                            mapVisibleBranchToTopCommit.set(candidate.name, commit.hash);
+                        }
+                        commit.unadvancedBranches.push({
+                            name: candidate.name,
+                            colorFileName: unadvancedBranchColors.get(candidate.name)
+                        });
+                    }
+                }
+            }
+
             // Draw node
             let id = 'img_' + commitArray[j].hash;
             drawNode( draw, commitArray[j], commitArray[j].branchName, commitArray[j].unknownBranchName,id );
@@ -1240,6 +1272,8 @@ async function drawGraph( document, splitted, branchHistory, history){
                     // Change HTML image
                     document.getElementById('headerBranchCircle').src = colorFileName;
                 }
+            } else if ( unadvancedBranchColors.has(branchName) ) {
+                document.getElementById('headerBranchCircle').src = unadvancedBranchColors.get(branchName);
             } 
             
 
@@ -1510,6 +1544,18 @@ async function drawGraph( document, splitted, branchHistory, history){
             // Convert from col / row to pixel coordinates
             let X0 = LEFT_OFFSET + x0 * COL_WIDTH;
             let Y0 = TOP_OFFSET + y0 * ROW_HEIGHT
+
+            // Draw overlapping indicator circle(s) for 0-commit branches anchored here
+            if (commit.unadvancedBranches && commit.unadvancedBranches.length > 0) {
+                const extraSize = IMG_W - 1;
+                commit.unadvancedBranches.forEach((extraBranch, idx) => {
+                    const offsetX = 5 + idx * 4;
+                    draw.image(extraBranch.colorFileName)
+                        .size(extraSize, extraSize)
+                        .move(X0 + offsetX - 0.5 * extraSize, Y0 - 0.5 * extraSize)
+                        .attr('pointer-events', 'none');
+                });
+            }
             
             draw.image(colorFileName).
             id(id).
@@ -1989,6 +2035,80 @@ async function drawGraph( document, splitted, branchHistory, history){
             }
         }
     }
+
+/**
+ * Parse a git log decoration string into structured branch ref candidates.
+ */
+function parseDecorationBranches(decoration, localBranchList) {
+    let inner = decoration.trim();
+    if (inner.startsWith('(') && inner.endsWith(')')) {
+        inner = inner.slice(1, -1).trim();
+    }
+    if (!inner) {
+        return [];
+    }
+
+    const localBranches = new Set();
+    const remoteBranches = new Set();
+    for (const entry of localBranchList) {
+        if (entry.startsWith('remotes/')) {
+            remoteBranches.add(entry.slice(8));
+        } else {
+            localBranches.add(entry);
+        }
+    }
+
+    const candidates = [];
+    for (const rawToken of inner.split(',')) {
+        const token = rawToken.trim();
+        if (!token || token === 'HEAD' || token.startsWith('tag: ')) {
+            continue;
+        }
+        let refName = token;
+        let isHead = false;
+        if (refName.startsWith('HEAD &#10142; ')) {
+            isHead = true;
+            refName = refName.slice('HEAD &#10142; '.length).trim();
+        } else if (refName.startsWith('HEAD -> ')) {
+            isHead = true;
+            refName = refName.slice('HEAD -> '.length).trim();
+        }
+        if (localBranches.has(refName)) {
+            candidates.push({ name: refName, isHead, isRemote: false });
+        } else if (remoteBranches.has(refName)) {
+            candidates.push({ name: refName, isHead, isRemote: true });
+        }
+    }
+    return candidates;
+}
+
+/**
+ * Choose the best branch name from parsed decoration candidates.
+ */
+function selectBranchFromCandidates(candidates, existingBranchNames) {
+    if (!candidates || candidates.length === 0) {
+        return '';
+    }
+
+    const match =
+        candidates.find(c => existingBranchNames && existingBranchNames.has(c.name)) ||
+        candidates.find(c => !c.isHead && !c.isRemote) ||
+        candidates.find(c => c.isHead && !c.isRemote) ||
+        candidates.find(c => !c.isHead) ||
+        candidates[0];
+
+    return match.name;
+}
+
+/**
+ * Extract the best matching branch name from a git log decoration string.
+ * Prefers already-registered or non-HEAD local branch refs when multiple refs
+ * point to the same commit (e.g. "HEAD -> new-branch, main").
+ */
+function getBranchFromDecoration(decoration, localBranchList, existingBranchNames) {
+    const candidates = parseDecorationBranches(decoration, localBranchList);
+    return selectBranchFromCandidates(candidates, existingBranchNames);
+}
         
 // Branch name
 function drawBranchColorHeader( branchNames){
@@ -2033,27 +2153,11 @@ function drawBranchColorHeader( branchNames){
           
 
     
-    let longestBranchName = 'Unknown first-parent branch'
+    let longestBranchName = 'Unknown first-parent branch'.length;
     let idToLongestBranchName = 'unknown_first_parent_header';
     let count = 0;
-    
-    branchNames.forEach(handleMapElements);
-    
-    function handleMapElements(value, key, map) {
-        
-        count++;
-        
-        if (count > NUMBER_OF_KNOWN_BRANCHES){
-            return
-        }
-        
-        
-        // Write HTML text, and node image
-        let colorFileName = getColorFileName(key);
-        let id = `branchHeader_${value}`;
 
-
-        // Link, with javascript to scroll, and then blink element to get attention (blink function defined in graph.html)
+    function appendBranchLegendRow(key, colorFileName, id) {
         html += `
         <div id="${id}" class="branchHeaderRow" style="cursor: pointer" 
             onclick = "
@@ -2069,14 +2173,32 @@ function drawBranchColorHeader( branchNames){
             <pre>${key} </pre>
         </div>`;
 
- 
-
-        
-        // Find longest branch name
         if (key.length > longestBranchName){
             longestBranchName = key.length;
             idToLongestBranchName = id;
         }
+    }
+    
+    branchNames.forEach(handleMapElements);
+    
+    function handleMapElements(value, key, map) {
+        
+        count++;
+        
+        if (count > NUMBER_OF_KNOWN_BRANCHES){
+            return
+        }
+        
+        appendBranchLegendRow(key, getColorFileName(key), `branchHeader_${value}`);
+    }
+
+    if (typeof unadvancedBranchColors !== 'undefined' && unadvancedBranchColors) {
+        let extraIndex = 0;
+        unadvancedBranchColors.forEach((extraColorFileName, key) => {
+            if (showBranch(key)) {
+                appendBranchLegendRow(key, extraColorFileName, `branchHeader_extra_${extraIndex++}`);
+            }
+        });
     }
     
     // Add text below table

@@ -1,0 +1,327 @@
+#!/usr/bin/env node
+/**
+ * test_08_graph_branch_assignment.js - Test graph.js branch identity and swimlane assignment
+ *
+ * Verifies:
+ *   1. getBranchFromDecoration ignores tags, avoids substring false positives, and prefers
+ *      existing/non-HEAD local branches over newly checked-out HEAD -> new-branch pointers.
+ *   2. drawGraph preserves a commit's original branch (from refs/notes/branchname) when an
+ *      unadvanced 0-commit branch (HEAD -> new-branch) points to an older commit on main.
+ *   3. Once a new commit is created on new-branch, it receives its own swimlane while the
+ *      base commit remains in main's swimlane.
+ */
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const assert = require('assert');
+
+const REPO_ROOT = path.resolve(__dirname, '../../..');
+const graphJsPath = path.join(REPO_ROOT, 'graph.js');
+const graphCode = fs.readFileSync(graphJsPath, 'utf8');
+
+function extractFunction(name) {
+    const match = graphCode.match(new RegExp('(?:async\\s+)?function\\s+' + name + '\\s*\\([^)]*\\)\\s*\\{'));
+    if (!match) throw new Error('Could not find function ' + name + ' in graph.js');
+    const start = match.index;
+    let openBraces = 0;
+    let started = false;
+    let end = start;
+    for (let i = start; i < graphCode.length; i++) {
+        if (graphCode[i] === '{') {
+            openBraces++;
+            started = true;
+        } else if (graphCode[i] === '}') {
+            openBraces--;
+            if (started && openBraces === 0) {
+                end = i + 1;
+                break;
+            }
+        }
+    }
+    return graphCode.slice(start, end);
+}
+
+function createSvgElementMock(drawnImages) {
+    const el = {
+        fill: () => el,
+        stroke: () => el,
+        flip: () => el,
+        move: (x, y) => { el._pos = { x, y }; return el; },
+        id: (id) => { el._id = id; return el; },
+        size: (w, h) => { el._size = { w, h }; return el; },
+        attr: (k, v) => { el._attrs[k] = v; return el; },
+        defs: () => el,
+        path: () => el,
+        use: () => el,
+        line: () => el,
+        circle: () => el,
+        image: (src) => {
+            const img = createSvgElementMock(drawnImages);
+            img._src = src;
+            img._attrs = {};
+            if (drawnImages) drawnImages.push(img);
+            return img;
+        },
+        addTo: () => el
+    };
+    el._attrs = {};
+    return el;
+}
+
+function createSandbox(localBranches, currentBranch) {
+    const drawnImages = [];
+    const elements = new Map();
+    const getEl = (id) => {
+        if (!elements.has(id)) {
+            elements.set(id, { innerHTML: '', innerText: currentBranch, style: {}, src: '' });
+        }
+        return elements.get(id);
+    };
+
+    const sandbox = {
+        console: { log: () => {}, warn: console.warn, error: console.error },
+        MODE: 'swim-lanes',
+        COMPRESS: false,
+        DEBUG: false,
+        R: 15,
+        COL_WIDTH: 25,
+        LEFT_OFFSET: 15,
+        TOP_OFFSET: 15,
+        ROW_HEIGHT: 20,
+        IMG_W: 16,
+        IMG_H: 16,
+        INFINITY: 999999,
+        STROKE: { color: '#000', width: 2 },
+        PINNED_DISABLED_IMAGE: 'images/pin_disabled.png',
+        colorImageNameDefinitions: ['blue', 'green', 'red', 'orange', 'purple'],
+        getColorFileName: () => 'images/circle_colors/circle_blue.png',
+        branchNames: new Map(),
+        mapVisibleBranchToTopCommit: new Map(),
+        mapTopCommitToBranchName: new Map(),
+        childMap: new Map(),
+        nodeMap: new Map(),
+        commitArray: [],
+        columnOccupiedStateArray: [],
+        NUMBER_OF_KNOWN_BRANCHES: 0,
+        drawnImages,
+        draw: createSvgElementMock(drawnImages),
+        state: {
+            repoNumber: 0,
+            repos: [{ hiddenBranches: [] }],
+            graph: { showdate: false, showHiddenBranches: false }
+        },
+        localState: { stashMap: new Map() },
+        util: {
+            findObjectIndex: (arr, key, val) => {
+                const idx = arr.findIndex(item => item[key] === val);
+                return idx === -1 ? NaN : idx;
+            }
+        },
+        opener: {
+            window: {
+                document: {
+                    getElementById: () => ({ innerText: currentBranch })
+                }
+            },
+            gitBranchList: async () => ({ local: localBranches })
+        },
+        getComputedStyle: () => ({ getPropertyValue: () => 20 }),
+        toggleDate: () => {},
+        drawNode: () => {},
+        showBranch: (branchName) => !sandbox.state.repos[0].hiddenBranches.includes(branchName)
+    };
+
+    const mockDoc = {
+        querySelector: () => ({}),
+        getElementById: (id) => {
+            const el = getEl(id);
+            if (!el.style.width) el.style.width = 0;
+            if (el.offsetWidth === undefined) el.offsetWidth = 100;
+            return el;
+        }
+    };
+    sandbox.document = mockDoc;
+    sandbox.unsetNodeImageFile = 'images/circle_grey.png';
+    sandbox.unadvancedBranchColors = new Map();
+
+    vm.createContext(sandbox);
+    const drawGraphStart = graphCode.indexOf('async function drawGraph(');
+    const drawBranchHeaderStart = graphCode.indexOf('function drawBranchColorHeader(');
+    const populateStart = graphCode.indexOf('async function populateDropboxBranchSelection(');
+    if (drawGraphStart === -1 || drawBranchHeaderStart === -1 || populateStart === -1) {
+        throw new Error('Could not locate drawGraph / drawBranchColorHeader blocks in graph.js');
+    }
+    vm.runInContext(graphCode.slice(drawGraphStart, drawBranchHeaderStart), sandbox);
+    vm.runInContext(graphCode.slice(drawBranchHeaderStart, populateStart), sandbox);
+    return { sandbox, mockDoc };
+}
+
+function makeLogRow({ subject, date, decoration, hash, parents, body = '', note = '' }) {
+    return `S=${subject} T=${date} D=${decoration} H=${hash} P=${parents.join(' ')} B=${body} N=${note ? note + '\n' : ''}`;
+}
+
+async function runTests() {
+    // 1. Unit tests for getBranchFromDecoration
+    {
+        const { sandbox } = createSandbox(['main', 'new-branch', 'remotes/origin/main'], 'new-branch');
+        const existing = new Map();
+
+        assert.strictEqual(
+            sandbox.getBranchFromDecoration(' (HEAD &#10142; new-branch, main)', ['main', 'new-branch'], existing),
+            'main',
+            'Should prefer non-HEAD local branch over HEAD -> new-branch when both point to the same commit'
+        );
+
+        assert.strictEqual(
+            sandbox.getBranchFromDecoration(' (HEAD &#10142; main, remotes/origin/main)', ['main', 'remotes/origin/main'], existing),
+            'main',
+            'Should prefer local branch over remote branch'
+        );
+
+        assert.strictEqual(
+            sandbox.getBranchFromDecoration(' (HEAD &#10142; new-branch, tag: v1.0)', ['main', 'new-branch'], existing),
+            'new-branch',
+            'Should ignore tag: v1.0 and return new-branch'
+        );
+
+        assert.strictEqual(
+            sandbox.getBranchFromDecoration(' (tag: v1.0-new-branch)', ['main', 'new-branch'], existing),
+            '',
+            'Should not substring-match branch names inside tag names'
+        );
+    }
+
+    // 2. Swimlane test: 0-commit branch created at an older commit C on main
+    {
+        const { sandbox, mockDoc } = createSandbox(['main', 'new-branch'], 'new-branch');
+        const splitted = [
+            makeLogRow({
+                subject: 'E on main',
+                date: '2026-12-29T12:00:00+01:00',
+                decoration: ' (main)',
+                hash: 'eeee',
+                parents: ['dddd'],
+                note: 'main'
+            }),
+            makeLogRow({
+                subject: 'D on main',
+                date: '2026-12-29T11:00:00+01:00',
+                decoration: '',
+                hash: 'dddd',
+                parents: ['cccc'],
+                note: 'main'
+            }),
+            makeLogRow({
+                subject: 'C tagged on main',
+                date: '2026-12-29T10:00:00+01:00',
+                decoration: ' (HEAD &#10142; new-branch, tag: v1.0)',
+                hash: 'cccc',
+                parents: ['bbbb'],
+                note: 'main'
+            }),
+            makeLogRow({
+                subject: 'B on main',
+                date: '2026-12-29T09:00:00+01:00',
+                decoration: '',
+                hash: 'bbbb',
+                parents: [],
+                note: 'main'
+            })
+        ];
+
+        const history = splitted.map((_, i) => ({ hash: ['eeee', 'dddd', 'cccc', 'bbbb'][i] }));
+        await sandbox.drawGraph(mockDoc, splitted, [], history);
+
+        const commitE = sandbox.nodeMap.get('eeee');
+        const commitD = sandbox.nodeMap.get('dddd');
+        const commitC = sandbox.nodeMap.get('cccc');
+        const commitB = sandbox.nodeMap.get('bbbb');
+
+        assert.strictEqual(commitC.branchName, 'main', 'Commit C must preserve original branch main');
+        assert.strictEqual(commitC.x, commitE.x, 'Commit C must stay in main swimlane (same x as E)');
+        assert.strictEqual(commitC.x, commitD.x, 'Commit C must stay in main swimlane (same x as D)');
+        assert.strictEqual(commitB.x, commitE.x, 'Commit B must stay in main swimlane');
+        assert.strictEqual(sandbox.branchNames.has('new-branch'), false, '0-commit new-branch must not allocate a swimlane');
+        assert.ok(commitC.decoration.includes('new-branch'), 'Decoration badge on C must still include new-branch');
+        assert.strictEqual(commitC.unadvancedBranches.length, 1, 'Commit C should track unadvanced 0-commit branch');
+        assert.strictEqual(commitC.unadvancedBranches[0].name, 'new-branch');
+        const extraImgs = sandbox.drawnImages.filter(img => img._attrs['pointer-events'] === 'none');
+        assert.strictEqual(extraImgs.length, 1, 'Should draw one overlapping indicator circle for 0-commit branch');
+
+        sandbox.drawBranchColorHeader(sandbox.branchNames);
+        const colorHeaderHtml = mockDoc.getElementById('colorHeader').innerHTML;
+        assert.ok(colorHeaderHtml.includes('new-branch'), 'Color header legend must list 0-commit new-branch');
+        assert.ok(colorHeaderHtml.includes(commitC.unadvancedBranches[0].colorFileName), 'Color header legend must use matching circle color for new-branch');
+        assert.strictEqual(sandbox.mapVisibleBranchToTopCommit.get('new-branch'), 'cccc', 'Clicking new-branch in legend must jump to base commit C');
+        assert.strictEqual(mockDoc.getElementById('headerBranchCircle').src, commitC.unadvancedBranches[0].colorFileName, 'Header branch circle must use unadvanced branch color');
+    }
+
+    // 3. Swimlane test: after a new commit F is created on new-branch, F gets its own lane while C stays on main
+    {
+        const { sandbox, mockDoc } = createSandbox(['main', 'new-branch'], 'new-branch');
+        const splitted = [
+            makeLogRow({
+                subject: 'F on new-branch',
+                date: '2026-12-29T13:00:00+01:00',
+                decoration: ' (HEAD &#10142; new-branch)',
+                hash: 'ffff',
+                parents: ['cccc'],
+                note: 'new-branch'
+            }),
+            makeLogRow({
+                subject: 'E on main',
+                date: '2026-12-29T12:00:00+01:00',
+                decoration: ' (main)',
+                hash: 'eeee',
+                parents: ['dddd'],
+                note: 'main'
+            }),
+            makeLogRow({
+                subject: 'D on main',
+                date: '2026-12-29T11:00:00+01:00',
+                decoration: '',
+                hash: 'dddd',
+                parents: ['cccc'],
+                note: 'main'
+            }),
+            makeLogRow({
+                subject: 'C tagged on main',
+                date: '2026-12-29T10:00:00+01:00',
+                decoration: ' (tag: v1.0)',
+                hash: 'cccc',
+                parents: ['bbbb'],
+                note: 'main'
+            }),
+            makeLogRow({
+                subject: 'B on main',
+                date: '2026-12-29T09:00:00+01:00',
+                decoration: '',
+                hash: 'bbbb',
+                parents: [],
+                note: 'main'
+            })
+        ];
+
+        const history = splitted.map((_, i) => ({ hash: ['ffff', 'eeee', 'dddd', 'cccc', 'bbbb'][i] }));
+        await sandbox.drawGraph(mockDoc, splitted, [], history);
+
+        const commitF = sandbox.nodeMap.get('ffff');
+        const commitE = sandbox.nodeMap.get('eeee');
+        const commitC = sandbox.nodeMap.get('cccc');
+
+        assert.strictEqual(commitF.branchName, 'new-branch', 'Commit F belongs to new-branch');
+        assert.strictEqual(commitC.branchName, 'main', 'Base commit C still belongs to main');
+        assert.strictEqual(commitC.x, commitE.x, 'Base commit C stays in main swimlane');
+        assert.notStrictEqual(commitF.x, commitC.x, 'New commit F gets its own swimlane');
+        assert.strictEqual(commitC.unadvancedBranches.length, 0, 'Commit C has no unadvanced branches once F is committed');
+        assert.strictEqual(commitF.unadvancedBranches.length, 0, 'Commit F has no unadvanced branches');
+    }
+
+    console.log('PASS: All graph.js branch assignment and swimlane tests passed!');
+}
+
+runTests().catch(err => {
+    console.error('FAIL:', err);
+    process.exit(1);
+});
