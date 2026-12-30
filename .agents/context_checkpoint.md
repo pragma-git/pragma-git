@@ -19,6 +19,8 @@
 ---
 
 ### 📋 Current Status & Tasks
+* **Push Re-entrancy Guard (`app.js`)**:
+  - Added `isPushInProgress` and `setPushButtonBusy()` in `app.js` to guard `clicked-push-button` and `gitPush()` (via `runGitPush()`) against concurrent/double-clicked pushes and dim/disable `#top-titlebar-push-icon` while pushing.
 * **Graph Swimlane & 0-Commit Branch Fix (`graph.js`)**:
   - Fixed Pass 1 branch assignment in `drawGraph()` (`graph.js`) so `refs/notes/branchname` (`noteInThisRow`) takes precedence over live `decoration` pointers (`HEAD -> new-branch`), preventing unadvanced 0-commit branches created at older commits from stealing their base commit's swimlane.
   - Added `parseDecorationBranches()`, `selectBranchFromCandidates()`, and `getBranchFromDecoration()` in `graph.js` to parse exact decoration ref tokens (ignoring `tag: ...` and bare `HEAD`, avoiding substring false positives) and prefer already-registered or non-`HEAD` local branches when multiple refs point to the same commit.

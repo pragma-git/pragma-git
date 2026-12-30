@@ -898,31 +898,39 @@ async function _callback( name, event){
         break;
       }
       case 'clicked-push-button': {
-        let forcePush = false;
-        
-        // Here I can add more logic to detect force push, or normal push
-        if ( await isAmendCommit() ){
-            forcePush = true;
+        if (isPushInProgress) {
+            return;
         }
-        
-        
-        // Update remote info immediately
-        await gitFetch();  
-        
-        // If remote has additional commits beyond the single amended commit, fall back to normal push
-        // so non-fast-forward opens #forcePushOrPullPushDialog instead of silently overwriting remote work.
-        if ( forcePush ) {
-            try {
-                let postFetchStatus = await simpleGitLog( state.repos[state.repoNumber].localFolder ).status();
-                if ( postFetchStatus.behind > 1 ) {
-                    forcePush = false;
-                }
-            } catch (err) {
-                console.log(err);
+        setPushButtonBusy(true);
+        try {
+            let forcePush = false;
+            
+            // Here I can add more logic to detect force push, or normal push
+            if ( await isAmendCommit() ){
+                forcePush = true;
             }
+            
+            
+            // Update remote info immediately
+            await gitFetch();  
+            
+            // If remote has additional commits beyond the single amended commit, fall back to normal push
+            // so non-fast-forward opens #forcePushOrPullPushDialog instead of silently overwriting remote work.
+            if ( forcePush ) {
+                try {
+                    let postFetchStatus = await simpleGitLog( state.repos[state.repoNumber].localFolder ).status();
+                    if ( postFetchStatus.behind > 1 ) {
+                        forcePush = false;
+                    }
+                } catch (err) {
+                    console.log(err);
+                }
+            }
+            
+            await runGitPush( forcePush);
+        } finally {
+            setPushButtonBusy(false);
         }
-        
-        gitPush( forcePush); 
         break;
       }
       case 'clicked-pull-button': {
@@ -6369,7 +6377,33 @@ async function showForcePushOrPullPushDialog() {
     }
 }
 
+let isPushInProgress = false;
+
+/**
+ * Toggle push re-entrancy guard and dim/disable the titlebar push icon while pushing.
+ */
+function setPushButtonBusy(busy) {
+    isPushInProgress = busy;
+    const pushIcon = document.getElementById('top-titlebar-push-icon');
+    if (pushIcon) {
+        pushIcon.style.pointerEvents = busy ? 'none' : '';
+        pushIcon.style.opacity = busy ? '0.5' : '';
+    }
+}
+
 async function gitPush( forcePush){
+    if (isPushInProgress) {
+        return;
+    }
+    setPushButtonBusy(true);
+    try {
+        await runGitPush(forcePush);
+    } finally {
+        setPushButtonBusy(false);
+    }
+}
+
+async function runGitPush( forcePush){
     // forcePush = true, means a --force push is used
     
     if ( state.repos[state.repoNumber].allowPushToRemote  == false ){ 
