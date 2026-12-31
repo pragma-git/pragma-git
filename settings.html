@@ -1499,14 +1499,14 @@
                                         <td> &nbsp; Settings folder : &nbsp; </td> 
                                         <td> <span id='SettingsDir' style="font-size: 9pt;"></span> 
                                             <script>
-                                                 document.getElementById("SettingsDir").innerHTML = opener.getSettingsDir(); 
+                                                 Promise.resolve(opener.getSettingsDir()).then(dir => { document.getElementById("SettingsDir").innerHTML = dir; }); 
                                             </script>   
                                         </td>
                                     </tr><tr> 
                                         <td> &nbsp; Log file : &nbsp; </td> 
                                         <td> <a href="#" id='logFile' style="cursor:pointer;font-size:11"  onclick="gui.Shell.openItem( path.resolve(document.getElementById('logFile').innerText) ); "> </a>
                                             <script>
-                                                 document.getElementById("logFile").innerText = opener.getSettingsDir() + pathsep + '.tmp' + pathsep + 'pragma-git-log.txt';
+                                                 Promise.resolve(opener.getSettingsDir()).then(dir => { document.getElementById("logFile").innerText = dir + pathsep + '.tmp' + pathsep + 'pragma-git-log.txt'; });
                                             </script>  
                                         </td>
                                     </tr><tr> 

@@ -1712,7 +1712,7 @@ async function gitClone( folderName, repoURL){
         }
         
         // Fill in state array (cacheRemoteOriginStatus runs once in cloneButtonPressed after repo state is finalized)
-        state.repos[index] = opener.fixRepoSettingWithDefault( state.repos[index]);  // Sets missing values to default values
+        state.repos[index] = await opener.fixRepoSettingWithDefault( state.repos[index]);  // Sets missing values to default values
         
         // Clean duplicates from state based on name "localFolder"
         state.repos = util.cleanDuplicates( state.repos, 'localFolder' );  // TODO : if cleaned, then I want to set state.repoNumber to the same repo-index that exists
@@ -3090,7 +3090,7 @@ async function renameRepo(repoIndex) {
 
     // Rename matching Notes file in .Pragma-git/Notes if it exists
     try {
-        const notesDir = path.join(opener.getSettingsDir(), 'Notes');
+        const notesDir = path.join(await opener.getSettingsDir(), 'Notes');
         const oldNotePath = path.join(notesDir, oldName + '.md');
         const newNotePath = path.join(notesDir, newName + '.md');
         if (fs.existsSync(oldNotePath) && !fs.existsSync(newNotePath)) {
