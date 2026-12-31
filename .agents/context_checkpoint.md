@@ -19,6 +19,8 @@
 ---
 
 ### 📋 Current Status & Tasks
+* **Shared NW.js / Electron Entrypoint (`main.js`, `package.json`, `make_binaries/build`)**:
+  - Added shared `main.js` entrypoint in both worktrees that delegates to `./electron-main.js` under Electron and opens `app.html` with `package.json` `window` options under NW.js (calling `nw.App.quit()` on `closed`). Updated `"main": "main.js"` in both `package.json` files and excluded `electron-main.js`, `nw-compat.js`, `node_modules/electron`, and `node_modules/@electron` from `make_binaries/build` `rsync`.
 * **NW.js / Electron Renderer Parity (`app.js`, `settings.js`)**:
   - Backported the remaining 2 single-line guards from `experiment/electron` into `develop`: `document.body &&` check in `focusTitlebars()` (`app.js`) and relative `apis_github_and_others/git-provider-icons/Blank.png` path in `drawProviderIcon()` (`settings.js`). All renderer files (`app.html`, `app.js`, `settings.html`, `settings.js`, `graph.js`, etc.) are now byte-for-byte identical between `develop` and `experiment/electron`.
 * **Git Worktree Support (`ssh_folder/ssh-folder-lib.js`, `app.js`, `settings.js`)**:
