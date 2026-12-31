@@ -642,17 +642,21 @@ class NwMenuItem {
     constructor(options = {}) {
         this._options = options;
         const clickFn = options.click;
+        const hasSubmenu = Boolean(options.submenu && options.submenu._menu);
         this._electronOpts = {
             label: options.label || '',
-            type: options.type || 'normal',
+            type: hasSubmenu ? 'submenu' : (options.type || 'normal'),
             checked: options.checked,
             enabled: options.enabled !== undefined ? options.enabled : true,
-            submenu: options.submenu ? options.submenu._menu : undefined,
-            click: clickFn ? () => clickFn.call(this) : undefined
+            submenu: hasSubmenu ? options.submenu._menu : undefined,
+            click: (!hasSubmenu && clickFn) ? () => clickFn.call(this) : undefined
         };
         if (options.icon) {
             try {
-                this._electronOpts.icon = remote.nativeImage.createFromPath(path.resolve(APP_ROOT, options.icon));
+                const img = remote.nativeImage.createFromPath(path.resolve(APP_ROOT, options.icon));
+                this._electronOpts.icon = (img && !img.isEmpty())
+                    ? img.resize({ width: 16, height: 16 })
+                    : img;
             } catch {}
         }
     }
@@ -899,9 +903,9 @@ if (!window.opener && isChildWindow) {
         const simpleGitDefault = require(path.join(APP_ROOT, 'lib/simpleGitWithRetry'));
         const os = require('os');
         const fsLocal = require('fs');
-        const devCfg = path.join(os.homedir(), '.Pragma-git', '.gitconfig_dev');
+        const devCfg = path.join(os.homedir(), '.Pragma-git', 'pragma-git-config-dev');
         const plat = process.platform === 'darwin' ? 'mac' : (process.platform === 'win32' ? 'win' : 'linux');
-        const defaultCfg = path.join(APP_ROOT, 'gitconfigs', plat, 'gitconfig');
+        const defaultCfg = path.join(APP_ROOT, 'gitconfigs', 'pragma-git-config_' + plat);
         const cfgFile = fsLocal.existsSync(devCfg) ? devCfg : defaultCfg;
 
         if (pwd === undefined) {
