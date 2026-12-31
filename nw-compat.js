@@ -9,8 +9,9 @@
  *   What this file mimics:
  *     1. IPC serialization helpers (`safeCloneForIpc` / `restoreFromIpc`) that
  *        preserve Maps, Sets, and named properties attached to Arrays.
- *     2. Shared globals (`state`, `localState`, `arguments`, cached status) synced
- *        through `electron-main.js` (`global.__pragmaShared`).
+ *     2. Shared globals (`state`, allowlisted `localState`, `arguments`, cached
+ *        status) synced live via recursive `Proxy` delta patches broadcast
+ *        through `electron-main.js` (`nw-shared-patch` + version counters).
  *     3. `nw.Window` wrapper (`wrapBrowserWindow`) translating BrowserWindow APIs,
  *        close-event interception, and cross-window `win.window.*` calls.
  *     4. `nw.Menu`, `nw.MenuItem`, `nw.Tray`, `nw.App`, `nw.Shell`, and `nw.Screen`.
@@ -124,6 +125,208 @@ function restoreFromIpc(val) {
     }
     return val;
 }
+
+/**
+ * Explicit allowlist of `localState` keys that are synced across BrowserWindows
+ * via `nw-shared-patch`. Keeps DOM element refs (`selectedDiv`, `pinnedDiv`,
+ * `shiftSelectedDiv`) and single-file scratch keys strictly local.
+ *
+ * Original NW.js: All `localState.*` properties share one memory object.
+ * Electron:       Only keys in SYNCED_LOCAL_STATE_KEYS are broadcast over IPC.
+ */
+const SYNCED_LOCAL_STATE_KEYS = new Set([
+    // Theme & app info
+    'dark',
+    'gitVersion',
+    'LATEST_RELEASE',
+
+    // Active mode / repo / branch / commit state
+    'mode',
+    'droppedRepoFolder',
+    'branchNumber',
+    'historyHash',
+    'pinnedCommit',
+    'historyLength',
+    'historyNumber',
+    'historyString',
+    'unstaged',
+    'arrayTagList',
+    'tagListButton',
+
+    // Window-open flags (booleans)
+    'settings',
+    'graphWindow',
+    'fileListWindow',
+    'conflictsWindow',
+    'gitattributesWindow',
+    'gitCreateRemoteRepoWindow',
+    'gitignoreWindow',
+    'notesWindow',
+    'tagListWindow',
+
+    // Complex (Map — serialized via safeCloneForIpc / restoreFromIpc)
+    'stashMap'
+]);
+
+const __nwRawRoots = { state: null, localState: null };
+const __nwProxyRoots = { state: null, localState: null };
+const __nwProxyCache = new WeakMap();
+const __nwProxyRaw = new WeakMap();
+let __nwApplyingRemotePatch = false;
+
+function isPlainSyncableContainer(val) {
+    if (!val || typeof val !== 'object') return false;
+    if (typeof val.nodeType === 'number') return false;
+    if (val instanceof Map || val instanceof Set || val instanceof Date || val instanceof RegExp || val instanceof Error) {
+        return false;
+    }
+    if (val === window || val === global) return false;
+    return Array.isArray(val) || Object.getPrototypeOf(val) === Object.prototype || Object.getPrototypeOf(val) === null;
+}
+
+/**
+ * Wraps a plain object or array (`state` or `localState`) in a recursive `Proxy`
+ * that intercepts `set` and `deleteProperty` and sends only the changed field
+ * (`{ store, path, op, value }`) to `electron-main.js` for broadcast to other
+ * open BrowserWindows.
+ *
+ * Original NW.js: state.repos[0].alias = 'foo'; // immediately visible in all windows
+ * Electron:       Proxy trap sends ipcRenderer.send('nw-shared-patch', { store: 'state', path: ['repos', '0', 'alias'], op: 'set', value: 'foo' });
+ */
+function createSyncedProxy(target, storeName, basePath = [], allowedTopKeys = null) {
+    if (!isPlainSyncableContainer(target)) return target;
+    if (__nwProxyRaw.has(target)) return target;
+    const raw = target;
+    const cacheKeyPath = basePath.join('\0');
+    let cached = __nwProxyCache.get(raw);
+    if (cached && cached.__nwPathKey === cacheKeyPath && cached.__nwStore === storeName) {
+        return cached;
+    }
+
+    const shouldSyncPath = (pathKeys) => {
+        if (!allowedTopKeys) return true;
+        return pathKeys.length > 0 && allowedTopKeys.has(String(pathKeys[0]));
+    };
+
+    const proxy = new Proxy(raw, {
+        get(t, prop, receiver) {
+            if (prop === '__nwIsSyncedProxy') return true;
+            if (prop === '__nwRawTarget') return t;
+            if (prop === '__nwPathKey') return cacheKeyPath;
+            if (prop === '__nwStore') return storeName;
+            const val = Reflect.get(t, prop, receiver);
+            if (typeof prop === 'symbol') return val;
+            const nextPath = basePath.concat(String(prop));
+            if (shouldSyncPath(nextPath) && isPlainSyncableContainer(val)) {
+                return createSyncedProxy(val, storeName, nextPath, allowedTopKeys);
+            }
+            return val;
+        },
+        set(t, prop, value, receiver) {
+            const unwrapped = (value && value.__nwIsSyncedProxy) ? value.__nwRawTarget : value;
+            const ok = Reflect.set(t, prop, unwrapped, receiver);
+            if (ok && !__nwApplyingRemotePatch && typeof prop !== 'symbol') {
+                // Skip redundant array length updates when assigning past end
+                if (Array.isArray(t) && prop === 'length') return ok;
+                const nextPath = basePath.concat(String(prop));
+                if (shouldSyncPath(nextPath)) {
+                    const cloned = safeCloneForIpc(unwrapped);
+                    if (cloned !== undefined || unwrapped === undefined) {
+                        try {
+                            ipcRenderer.send('nw-shared-patch', {
+                                store: storeName,
+                                path: nextPath,
+                                op: 'set',
+                                value: cloned
+                            });
+                        } catch {}
+                    }
+                }
+            }
+            return ok;
+        },
+        deleteProperty(t, prop) {
+            const ok = Reflect.deleteProperty(t, prop);
+            if (ok && !__nwApplyingRemotePatch && typeof prop !== 'symbol') {
+                const nextPath = basePath.concat(String(prop));
+                if (shouldSyncPath(nextPath)) {
+                    try {
+                        ipcRenderer.send('nw-shared-patch', {
+                            store: storeName,
+                            path: nextPath,
+                            op: 'delete'
+                        });
+                    } catch {}
+                }
+            }
+            return ok;
+        }
+    });
+
+    __nwProxyCache.set(raw, proxy);
+    __nwProxyRaw.set(proxy, raw);
+    return proxy;
+}
+
+/**
+ * Installs a getter/setter on `global` for `state` or `localState` so that any
+ * assignment (`var state = ...` or `localState = []`) is automatically wrapped
+ * in `createSyncedProxy()`. Incoming patches from Main are applied directly to
+ * `__nwRawRoots[storeName]` so they never echo back.
+ *
+ * Original NW.js: var state = {}; var localState = [];
+ * Electron:       installSyncedGlobal('state'); installSyncedGlobal('localState', SYNCED_LOCAL_STATE_KEYS);
+ */
+function installSyncedGlobal(storeName, allowedTopKeys = null) {
+    Object.defineProperty(global, storeName, {
+        configurable: true,
+        enumerable: true,
+        get() {
+            return __nwProxyRoots[storeName];
+        },
+        set(val) {
+            if (isPlainSyncableContainer(val)) {
+                const raw = val.__nwIsSyncedProxy ? val.__nwRawTarget : val;
+                __nwRawRoots[storeName] = raw;
+                __nwProxyRoots[storeName] = createSyncedProxy(raw, storeName, [], allowedTopKeys);
+            } else {
+                __nwRawRoots[storeName] = val;
+                __nwProxyRoots[storeName] = val;
+            }
+        }
+    });
+}
+
+ipcRenderer.on('nw-shared-patch', (_event, payload) => {
+    if (!payload) return;
+    const { store, path: pathKeys, op, value } = payload;
+    const root = __nwRawRoots[store];
+    if (!root || typeof root !== 'object' || !Array.isArray(pathKeys) || pathKeys.length === 0) return;
+
+    __nwApplyingRemotePatch = true;
+    try {
+        let cur = root;
+        for (let i = 0; i < pathKeys.length - 1; i++) {
+            const key = pathKeys[i];
+            if (cur[key] === undefined || cur[key] === null || typeof cur[key] !== 'object') {
+                if (op === 'delete') return;
+                cur[key] = {};
+            }
+            cur = cur[key];
+        }
+        const lastKey = pathKeys[pathKeys.length - 1];
+        if (op === 'delete') {
+            delete cur[lastKey];
+        } else {
+            cur[lastKey] = restoreFromIpc(value);
+        }
+    } finally {
+        __nwApplyingRemotePatch = false;
+    }
+});
+
+installSyncedGlobal('state', null);
+installSyncedGlobal('localState', SYNCED_LOCAL_STATE_KEYS);
 
 // In child windows, hydrate global.state, global.localState, and global.arguments from Main's snapshot
 if (isChildWindow) {

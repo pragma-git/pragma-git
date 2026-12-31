@@ -45,20 +45,33 @@ How NW.js Specialties Are Mimicked
    NW.js runs all windows in a single V8/Node process with shared globals.
    Electron isolates each BrowserWindow in its own renderer process.
    To mimic sharing without rewriting callers:
-   - Main keeps a shared store (global.__pragmaShared) accessed via
-     nw-set-shared / nw-get-shared IPC messages.
+   - Main keeps a versioned shared store (global.__pragmaShared, with
+     stateVersion and localStateVersion) accessed via nw-set-shared /
+     nw-get-shared IPC messages.
    - When nw.Window.open() is called, nw-compat.js snapshots global.state,
      global.localState, global.arguments, and titlebar text into Main.
    - Child windows hydrate global.state, global.localState, and
      global.arguments from Main on preload startup.
+   - global.state and global.localState are wrapped with a recursive Proxy
+     (installSyncedGlobal / createSyncedProxy). Writes and deletes send
+     only the changed field ({ store, path, op, value }) over IPC via
+     nw-shared-patch. Main applies the patch, increments the version
+     counter, and broadcasts it to every other open BrowserWindow
+     (skipping the sender). Incoming patches are applied directly to the
+     raw target object so they never echo back.
+   - All of global.state is synced. For global.localState, only the
+     24-key SYNCED_LOCAL_STATE_KEYS allowlist is synced (theme, mode,
+     history/pin/branch fields, window-open flags, and stashMap). DOM
+     element refs (selectedDiv, pinnedDiv, shiftSelectedDiv) and
+     single-file scratch keys stay strictly local.
    - Because Electron's structured clone / JSON drops named properties on
      Arrays (used by localState = [] and gitShowHistorical()) and strips
      Map/Set (used by localState.stashMap), safeCloneForIpc() and
      restoreFromIpc() wrap and restore them using __nwArrayProps, __nwMap,
      and __nwSet tags.
    - When a child window calls opener.updateWithNewSettings() or
-     opener.saveSettings(), nw-compat.js pushes global.state back into
-     main_win via nw-apply-state first.
+     opener.saveSettings(), nw-compat.js also pushes global.state into
+     main_win via nw-apply-state first (bumping stateVersion).
    - main_win periodically syncs cachedRemoteOrigins and
      cachedBranchList.remoteRepos to Main (and immediately after
      cacheBranchList runs) so Settings reads live status synchronously.

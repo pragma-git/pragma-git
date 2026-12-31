@@ -8,12 +8,14 @@
  *   Renderer processes (one per BrowserWindow).
  *
  *   This file acts as the Main process coordinator:
- *     - Initializes @electron/remote and a shared state store (global.__pragmaShared).
+ *     - Initializes @electron/remote and a versioned shared state store
+ *       (global.__pragmaShared, with stateVersion / localStateVersion).
  *     - Creates BrowserWindows configured to run existing NW.js renderer code
  *       with nw-compat.js injected as a preload script.
  *     - Handles synchronous and asynchronous IPC messages from nw-compat.js for
- *       window creation, close-event interception, shared state snapshots, and
- *       forwarding child window `opener.*` calls to `main_win`.
+ *       window creation, close-event interception, shared state snapshots,
+ *       field-level patch broadcasting (nw-shared-patch), and forwarding child
+ *       window `opener.*` calls to `main_win`.
  *     - Manages the app lifecycle (ready, window-all-closed, activate).
  */
 const { app, BrowserWindow, ipcMain, screen, Menu, MenuItem, Tray, shell, dialog } = require('electron');
@@ -29,6 +31,8 @@ global.__pragmaSshPool = null;
 global.__pragmaShared = {
     state: null,
     localState: null,
+    stateVersion: 0,
+    localStateVersion: 0,
     windows: {}
 };
 
@@ -215,6 +219,78 @@ ipcMain.on('nw-get-shared', (event, { key }) => {
 });
 
 /**
+ * Applies a field-level patch (`set` or `delete`) to a serialized snapshot object
+ * stored in `global.__pragmaShared` (handling `__nwArrayProps` wrappers when an
+ * array carries custom named properties).
+ *
+ * Original NW.js: state.repos[0].alias = 'foo'; // mutates shared memory directly
+ * Electron:       applyPatchToStore(global.__pragmaShared.state, ['repos', '0', 'alias'], 'set', 'foo');
+ */
+function applyPatchToStore(root, pathKeys, op, value) {
+    if (!root || typeof root !== 'object' || !Array.isArray(pathKeys) || pathKeys.length === 0) {
+        return false;
+    }
+    let cur = root;
+    for (let i = 0; i < pathKeys.length - 1; i++) {
+        const key = pathKeys[i];
+        if (cur && typeof cur === 'object' && cur.__nwArrayProps) {
+            cur = String(Number(key)) === key ? cur.items : cur.props;
+        }
+        if (!cur || typeof cur !== 'object') return false;
+        if (cur[key] === undefined || cur[key] === null || typeof cur[key] !== 'object') {
+            if (op === 'delete') return false;
+            cur[key] = {};
+        }
+        cur = cur[key];
+    }
+    const lastKey = pathKeys[pathKeys.length - 1];
+    if (cur && typeof cur === 'object' && cur.__nwArrayProps) {
+        cur = String(Number(lastKey)) === lastKey ? cur.items : cur.props;
+    }
+    if (!cur || typeof cur !== 'object') return false;
+    if (op === 'delete') {
+        delete cur[lastKey];
+    } else {
+        cur[lastKey] = value;
+    }
+    return true;
+}
+
+/**
+ * Receives a field-level delta patch from any renderer's Proxy-wrapped `state`
+ * or allowlisted `localState`, updates Main's canonical snapshot, increments the
+ * monotonic version counter, and broadcasts the patch to every other open
+ * BrowserWindow (skipping the sender so it never echoes back).
+ *
+ * Original NW.js: localState.dark = true; // instantly visible in all windows
+ * Electron:       ipcRenderer.send('nw-shared-patch', { store: 'localState', path: ['dark'], op: 'set', value: true });
+ */
+ipcMain.on('nw-shared-patch', (event, payload) => {
+    if (!payload || (payload.store !== 'state' && payload.store !== 'localState')) return;
+    const { store, path: pathKeys, op, value } = payload;
+    if (!Array.isArray(pathKeys) || pathKeys.length === 0) return;
+
+    if (!global.__pragmaShared[store] || typeof global.__pragmaShared[store] !== 'object') {
+        global.__pragmaShared[store] = store === 'localState' ? { __nwArrayProps: true, items: [], props: {} } : {};
+    }
+
+    const applied = applyPatchToStore(global.__pragmaShared[store], pathKeys, op, value);
+    if (!applied) return;
+
+    const versionKey = store === 'state' ? 'stateVersion' : 'localStateVersion';
+    const nextVersion = (global.__pragmaShared[versionKey] || 0) + 1;
+    global.__pragmaShared[versionKey] = nextVersion;
+
+    const senderId = event.sender ? event.sender.id : -1;
+    const out = { store, path: pathKeys, op, value, version: nextVersion };
+    for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed() && win.webContents && win.webContents.id !== senderId) {
+            win.webContents.send('nw-shared-patch', out);
+        }
+    }
+});
+
+/**
  * Pushes a child window's modified `global.state` back into `main_win`'s live
  * `window.state` object (used before `updateWithNewSettings()` / `saveSettings()`).
  *
@@ -225,6 +301,7 @@ ipcMain.handle('nw-apply-state', async (_event, incomingState) => {
     const mainWin = windowRegistry.get('main_win');
     if (!mainWin || mainWin.isDestroyed() || !mainWin.webContents || !incomingState) return false;
     global.__pragmaShared.state = incomingState;
+    global.__pragmaShared.stateVersion = (global.__pragmaShared.stateVersion || 0) + 1;
     const code = `(function(){
         const next = ${JSON.stringify(incomingState)};
         if (window.state && typeof window.state === 'object') {
