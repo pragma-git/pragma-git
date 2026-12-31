@@ -9889,7 +9889,7 @@ function focusTitlebars(focus) {
   if (focus === undefined) {
     focus = (typeof document !== 'undefined' && document.hasFocus && document.hasFocus());
   }
-  let isDark = document.body.classList.contains('dark') || (typeof localState !== 'undefined' && localState.dark);
+  let isDark = (document.body && document.body.classList.contains('dark')) || (typeof localState !== 'undefined' && localState.dark);
   let bg_color;
   if (isDark) {
     bg_color = focus ? "#404040" : "#303030";

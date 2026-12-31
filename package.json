@@ -3,7 +3,7 @@
   "nwVersion": "0.100.1",
   "name": "Pragma-git",
   "description": "The pragmatic git client",
-  "main": "app.html",
+  "main": "electron-main.js",
   "author": "Jan Axelsson",
   "license": "MIT",
   "chromium-args": "--disable-gpu --disable-background-networking --disable-component-update --disable-sync --metrics-recording-only --no-pings",
@@ -20,10 +20,12 @@
   },
   "scripts": {
     "postinstall": "node -e \"const fs=require('fs'); for(const p of ['node_modules/cpu-features/build','node_modules/ssh2/lib/protocol/crypto/build']) try{fs.rmSync(p,{recursive:true,force:true})}catch{}\"",
-    "start": "/Applications/nwjs.app/Contents/MacOS/nwjs  --remote-debugging-port=9222 .",
+    "start": "./node_modules/.bin/electron --remote-debugging-port=9223 .",
+    "start:mas": "./electron-mas/Electron.app/Contents/MacOS/Electron --remote-debugging-port=9223 .",
     "test": "./_run_tests"
   },
   "dependencies": {
+    "@electron/remote": "^2.1.4",
     "@hackolade/keytar": "^7.9.0-2",
     "@toast-ui/editor": "3.0",
     "chokidar": "^3.6.0",
@@ -42,6 +44,8 @@
     "windows-network-drive": "^3.0.2"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
+    "electron": "^45.8.3",
     "js-yaml": "^5.5.0",
     "nw-builder": "^4.7.8",
     "ws": "^8.22.1"
