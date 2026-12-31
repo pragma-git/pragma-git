@@ -19,8 +19,9 @@
 ---
 
 ### 📋 Current Status & Tasks
-* **Graph Help Mode Switch Description (`HELP/Graph.html`)**:
+* **Graph Help & Compress Mode Column 0 (`HELP/Graph.html`, `graph.js`)**:
   - Updated the **Mode switch** section in `HELP/Graph.html` to accurately describe `lanes` (dedicated column per known branch) and `compress` (reusing columns once branches end/merge, solving wide graphs in repositories with many branches), and contrasted Pragma-git's consistent-lane layout with standard Git history graphs.
+  - Updated `getFreeLane()` in `graph.js` so `MODE == 'git-log-graph'` (compress mode) starts searching at column `0` instead of `1`, preventing the entire compressed graph from shifting one column to the right. Extended `automated-tests/non_gui/app_function_calls/test_08_graph_branch_assignment.js` to verify compress mode starts at column `0`.
 * **Graph Tag, Branch & HEAD Pills (`graph.html`, `graph.js`)**:
   - Updated `extractDecorations()` and `parseMessage()` in `graph.js`, plus `.tagBox`/`.headBox`/`.branchBox`, `.tagIcon`/`.headIcon`/`.branchIcon`, and `.tagText`/`.headText`/`.branchText` styles in `graph.html`, so `HEAD`, branch tips (local branches ordered before remote refs), and Git tags all render as pills matching `.stashBox` with inline SVG icons and `var(--graph-decoration-color)`.
   - Extended `automated-tests/non_gui/app_function_calls/test_08_graph_branch_assignment.js` to cover `HEAD`, local-first branch ordering, and tag pill rendering.

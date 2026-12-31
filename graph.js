@@ -1916,7 +1916,7 @@ function extractDecorations(decoration, localBranchList = []) {
             }
         
         // 2) Find highest occupied column in range between lowestY and commit
-            let highestOccupiedCol = 1; // Column 0 is reserved for first-parent. Search from next column
+            let highestOccupiedCol = (MODE == 'git-log-graph') ? 0 : 1; // In swim-lanes, column 0 is reserved for first-parent; in compress mode, start from column 0
             
             for(let row = lowestY; row < commit.y ; row++){
                 let c = commitArray[row].occupiedColumns; // array with next occupied row number for each column

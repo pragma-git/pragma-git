@@ -365,6 +365,58 @@ async function runTests() {
         assert.ok(mixedHtml.includes('<pre class="tagText">v2.0 &nbsp;</pre>'), 'Mixed decoration must render tag pill');
     }
 
+    // 5. Compress mode (git-log-graph) starts at column 0 without shifting right
+    {
+        const { sandbox, mockDoc } = createSandbox(['main', 'feature'], 'main');
+        sandbox.MODE = 'git-log-graph';
+        const splitted = [
+            makeLogRow({
+                subject: 'Merge feature',
+                date: '2026-12-29T13:00:00+01:00',
+                decoration: ' (HEAD &#10142; main)',
+                hash: 'ffff',
+                parents: ['eeee', 'dddd'],
+                note: 'main'
+            }),
+            makeLogRow({
+                subject: 'On main 2',
+                date: '2026-12-29T12:00:00+01:00',
+                decoration: '',
+                hash: 'eeee',
+                parents: ['cccc'],
+                note: 'main'
+            }),
+            makeLogRow({
+                subject: 'Feature commit',
+                date: '2026-12-29T11:00:00+01:00',
+                decoration: ' (feature)',
+                hash: 'dddd',
+                parents: ['cccc'],
+                note: 'feature'
+            }),
+            makeLogRow({
+                subject: 'On main 1',
+                date: '2026-12-29T10:00:00+01:00',
+                decoration: '',
+                hash: 'cccc',
+                parents: [],
+                note: 'main'
+            })
+        ];
+
+        const history = splitted.map((_, i) => ({ hash: ['ffff', 'eeee', 'dddd', 'cccc'][i] }));
+        await sandbox.drawGraph(mockDoc, splitted, [], history);
+
+        const commitF = sandbox.nodeMap.get('ffff');
+        const commitE = sandbox.nodeMap.get('eeee');
+        const commitD = sandbox.nodeMap.get('dddd');
+        const commitC = sandbox.nodeMap.get('cccc');
+        assert.strictEqual(commitF.x, 0, 'Top commit in compress mode must start at column 0');
+        assert.strictEqual(commitE.x, 0, 'Main branch stays in column 0 in compress mode');
+        assert.strictEqual(commitD.x, 1, 'Side branch takes column 1 when column 0 is occupied');
+        assert.strictEqual(commitC.x, 0, 'Main branch continues in column 0');
+    }
+
     console.log('PASS: All graph.js branch assignment and swimlane tests passed!');
 }
 
