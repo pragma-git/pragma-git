@@ -44,21 +44,22 @@
         <p>
             The mode switch "
             <span class="normal-text" style="display: inline; font-size: 11px;">
-                <span id="git" style="color: var(--text)">compress</span>
+                <span style="color: var(--dim-text); margin-right: 4px;">Lanes:</span>
+                <span id="git" style="color: var(--text)">compressed</span>
                 <label class="switch">
                     <input id="graph_mode_switch" type="checkbox" class="slider round">
                     <span class="slider round"></span>
                 </label>
-                <span id="lanes" style="color: var(--dim-text)">lanes</span>
+                <span id="lanes" style="color: var(--dim-text)">wide</span>
             </span>
-            " controls whether branch columns are dedicated or reused:
+            " controls whether branch lanes are dedicated or reused:
         </p>
         <ul>
-            <li><b>lanes</b> (sometimes called swim-lanes), where each known branch is given its own dedicated column across the entire graph, never shared with other known branches.</li>
-            <li><b>compress</b>, where the graph takes minimal horizontal space. A branch still stays in its own column, but once it ends or merges, that column can be reused by other branches.</li>
+            <li><b>wide</b> (sometimes called swim-lanes), where each known branch is given its own dedicated lane across the entire graph, never shared with other known branches.</li>
+            <li><b>compressed</b>, where the graph takes minimal horizontal space. A branch still stays in its own lane, but once it ends or merges, that lane can be reused by other branches.</li>
         </ul>
         <p>
-            In repositories with a large number of branches, <b>lanes</b> mode can make the graph very wide; <b>compress</b> solves this by keeping the graph compact.
+            In repositories with a large number of branches, <b>wide</b> mode can make the graph very wide; <b>compressed</b> solves this by keeping the graph compact.
             Unlike standard Git history graphs—where branches can jump between columns and look like spaghetti in complex repositories—each branch here stays in a consistent lane, keeping the graph clean and easy to follow in both modes.
         </p>
 

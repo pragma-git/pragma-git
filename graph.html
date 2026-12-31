@@ -520,12 +520,13 @@
                 ( <img id="headerBranchCircle" style="height: 12; width: 12" src="images/circle_green.png" class="noInvert"> <u><span id='branchName'></span></u>)
                 
                 <span class="normal-text" style="display: inline;position: absolute; font-size: 11px; right: 120px;">             
-                        <span id="git">compress</span> 
+                        <span style="color: var(--dim-text); margin-right: 4px;">Lanes:</span>
+                        <span id="git">compressed</span> 
                         <label class="switch">
                             <input id="graph_mode_switch" type="checkbox" class="slider round" onclick="state.graph.swimlanes = !state.graph.swimlanes; colorSwitchTexts(); injectIntoJs(document);">
                             <span class="slider round"></span> 
                         </label> 
-                        <span id="lanes">lanes</span> 
+                        <span id="lanes">wide</span> 
                 </span>
                 
                 <!-- Search button --> 
