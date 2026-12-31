@@ -2147,7 +2147,7 @@ async function drawCreateRemoteRepoButtons(document){
 async function  drawProviderIcon( iconId, newUrl){
      // Provider icon
                              
-    let iconPath = '/apis_github_and_others/git-provider-icons/Blank.png';
+    let iconPath = 'apis_github_and_others/git-provider-icons/Blank.png';
     let webUrl = '';
     let isDark = (typeof document !== 'undefined' && document.body)
         ? document.body.classList.contains('dark')

@@ -19,6 +19,8 @@
 ---
 
 ### 📋 Current Status & Tasks
+* **NW.js / Electron Renderer Parity (`app.js`, `settings.js`)**:
+  - Backported the remaining 2 single-line guards from `experiment/electron` into `develop`: `document.body &&` check in `focusTitlebars()` (`app.js`) and relative `apis_github_and_others/git-provider-icons/Blank.png` path in `drawProviderIcon()` (`settings.js`). All renderer files (`app.html`, `app.js`, `settings.html`, `settings.js`, `graph.js`, etc.) are now byte-for-byte identical between `develop` and `experiment/electron`.
 * **Git Worktree Support (`ssh_folder/ssh-folder-lib.js`, `app.js`, `settings.js`)**:
   - Added `fs_isGitRepo(folder_or_sshUrl, sshKey)` in `ssh_folder/ssh-folder-lib.js` (exported for Node/tests) checking `.git/HEAD` first and falling back to `.git` file `gitdir:` pointer resolution (both local and SSH, skipping secondary SSH probes on network/auth errors).
   - Replaced direct `.git/HEAD` `fs_existsSync` checks in `app.js` (lines 608, 632, 3222, 3519, 7510) and `settings.js` (lines 620, 3380) with `fs_isGitRepo()`.
