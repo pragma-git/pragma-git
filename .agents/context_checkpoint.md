@@ -22,6 +22,9 @@
 * **Git Worktree Support (`ssh_folder/ssh-folder-lib.js`, `app.js`, `settings.js`)**:
   - Added `fs_isGitRepo(folder_or_sshUrl, sshKey)` in `ssh_folder/ssh-folder-lib.js` (exported for Node/tests) checking `.git/HEAD` first and falling back to `.git` file `gitdir:` pointer resolution (both local and SSH, skipping secondary SSH probes on network/auth errors).
   - Replaced direct `.git/HEAD` `fs_existsSync` checks in `app.js` (lines 608, 632, 3222, 3519, 7510) and `settings.js` (lines 620, 3380) with `fs_isGitRepo()`.
+  - Fixed SSH `fs_isGitRepo()` worktree check on Windows to normalize backslashes and recognize drive-letter absolute `gitdir:` paths (`[A-Za-z]:/*`).
+* **Gitea CI Timeout Error Detail & Live Test Skip (`apis_github_and_others/gitea.com.js`, `automated-tests/non_gui/apis/test_05_live_ci_status.js`)**:
+  - Included `statusRes.errorMessage` in Gitea `ci-status` API error messages and matched the other live tests by skipping `5.10` on transient timeout/rate-limit/unavailable errors.
 * **Settings `setButtonClicked` Remote Row Guard (`settings.js`)**:
   - Guarded `setButtonClicked` so `updateRemoteRepos()` only runs when `realId === state.repoNumber`, awaited `getRemoteRepoInfo()`, and guarded `updateRemoteRepos()` line 2061 against missing `originArea` / `undefined` `remoteRepos.fetch.URLs[0]`.
 * **Graph Help, Compress Column 0 & Per-Row Text Offset (`HELP/Graph.html`, `graph.html`, `graph.js`)**:

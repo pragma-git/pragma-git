@@ -103,7 +103,7 @@ async function fs_isGitRepo(folder_or_sshUrl, sshKey = '') {
             if (!parsed || !parsed.folder) return false;
             const repoPath = parsed.folder.replace(/\/+$/, '');
             const qRepo = `'${repoPath.replace(/'/g, "'\\''")}'`;
-            const cmd = `gitfile=${qRepo}'/.git'; if [ -f "$gitfile" ]; then gdir=$(sed -n 's/^gitdir:[[:space:]]*//p' "$gitfile" | head -n 1 | tr -d '\\r'); case "$gdir" in /*) ;; '') exit 1 ;; *) gdir=${qRepo}"/$gdir" ;; esac; [ -e "$gdir/HEAD" ]; else exit 1; fi`;
+            const cmd = `gitfile=${qRepo}'/.git'; if [ -f "$gitfile" ]; then gdir=$(sed -n 's/^gitdir:[[:space:]]*//p' "$gitfile" | head -n 1 | tr -d '\\r' | tr '\\\\' '/'); case "$gdir" in /*|[A-Za-z]:/*) ;; '') exit 1 ;; *) gdir=${qRepo}"/$gdir" ;; esac; [ -e "$gdir/HEAD" ]; else exit 1; fi`;
             const res = await pool.execCommand(base, cmd, { sshKey, timeoutMs: 8000 });
             if (res && res.exitCode === 0) {
                 fs_existsSync.lastError = null;
