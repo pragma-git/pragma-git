@@ -51,13 +51,16 @@
                 </label>
                 <span id="lanes" style="color: var(--dim-text)">lanes</span>
             </span>
-            " determines how branches with unknown names are displayed
+            " controls whether branch columns are dedicated or reused:
         </p>
-        <p>Branches with known names can be displayed two ways :</p>
         <ul>
-            <li><b>compress</b>, where graph takes minimal space. A branch does not follow a fixed column.</li>
-            <li><b>lanes</b>, (sometimes called swim-lanes) where each known branch is placed in its own horizontal position</li>
+            <li><b>lanes</b> (sometimes called swim-lanes), where each known branch is given its own dedicated column across the entire graph, never shared with other known branches.</li>
+            <li><b>compress</b>, where the graph takes minimal horizontal space. A branch still stays in its own column, but once it ends or merges, that column can be reused by other branches.</li>
         </ul>
+        <p>
+            In repositories with a large number of branches, <b>lanes</b> mode can make the graph very wide; <b>compress</b> solves this by keeping the graph compact.
+            Unlike standard Git history graphs—where branches can jump between columns and look like spaghetti in complex repositories—each branch here stays in a consistent lane, keeping the graph clean and easy to follow in both modes.
+        </p>
 
         <h4>Search</h4>
         <p>
