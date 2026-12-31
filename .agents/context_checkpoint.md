@@ -19,9 +19,10 @@
 ---
 
 ### 📋 Current Status & Tasks
-* **Graph Help & Compress Mode Column 0 (`HELP/Graph.html`, `graph.js`)**:
+* **Graph Help, Compress Column 0 & Per-Row Text Offset (`HELP/Graph.html`, `graph.html`, `graph.js`)**:
   - Updated the **Mode switch** section in `HELP/Graph.html` to accurately describe `lanes` (dedicated column per known branch) and `compress` (reusing columns once branches end/merge, solving wide graphs in repositories with many branches), and contrasted Pragma-git's consistent-lane layout with standard Git history graphs.
-  - Updated `getFreeLane()` in `graph.js` so `MODE == 'git-log-graph'` (compress mode) starts searching at column `0` instead of `1`, preventing the entire compressed graph from shifting one column to the right. Extended `automated-tests/non_gui/app_function_calls/test_08_graph_branch_assignment.js` to verify compress mode starts at column `0`.
+  - Updated `getFreeLane()` in `graph.js` so `MODE == 'git-log-graph'` (compress mode) starts searching at column `0` instead of `1`, preventing the entire compressed graph from shifting one column to the right.
+  - Updated `drawGraph()`, `drawConnection()`, `parseMessage()`, and `toggleDate()` in `graph.js` plus `#graphContent` in `graph.html` so each commit row's text `margin-left` (and horizontal help-line) clears all connection spans (`Math.max(x0, x1, lineCol)` across `y1..y0`) and active lanes with `±1` row local smoothing instead of using a single global `HIGHEST_LANE` offset. Added per-repo `rightAlignGraphText` (`app.js`, default `true`) and the always-visible **Right-align text** checkbox (`#rightAlignText` in `graph.html`, honored in both `lanes` and `compress` modes, auto-disabled when rendered messages extend behind `#rightInsert` unless manually toggled via `allowAutoDisableRightAlign`, documented in `HELP/Graph.html`). Extended `automated-tests/non_gui/app_function_calls/test_08_graph_branch_assignment.js` to cover all cases.
 * **Graph Tag, Branch & HEAD Pills (`graph.html`, `graph.js`)**:
   - Updated `extractDecorations()` and `parseMessage()` in `graph.js`, plus `.tagBox`/`.headBox`/`.branchBox`, `.tagIcon`/`.headIcon`/`.branchIcon`, and `.tagText`/`.headText`/`.branchText` styles in `graph.html`, so `HEAD`, branch tips (local branches ordered before remote refs), and Git tags all render as pills matching `.stashBox` with inline SVG icons and `var(--graph-decoration-color)`.
   - Extended `automated-tests/non_gui/app_function_calls/test_08_graph_branch_assignment.js` to cover `HEAD`, local-first branch ordering, and tag pill rendering.

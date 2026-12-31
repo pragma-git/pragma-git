@@ -24,6 +24,7 @@
 
     
     var MODE = 'git-log-graph'; // Default, is set by state.graph.swimlane;
+    var allowAutoDisableRightAlign = true; // Disabled once the user manually toggles #rightAlignText in this window session
     
     const UNIQUE_EOL = 'X3.17X';  // Used as EOL in git log to split rows to make it improbable to mix up output with EOL
     const unsetNodeImageFile = 'images/circle_grey.png';
@@ -116,6 +117,13 @@ async function injectIntoJs(document){
         // Create empty hiddenBranches list if undefined
         if ( state.repos[state.repoNumber].hiddenBranches == undefined ){
             state.repos[state.repoNumber].hiddenBranches = [];
+        }
+        if ( state.repos[state.repoNumber].rightAlignGraphText == undefined ){
+            state.repos[state.repoNumber].rightAlignGraphText = true;
+        }
+        const rightAlignEl = document.getElementById('rightAlignText');
+        if (rightAlignEl) {
+            rightAlignEl.checked = !!state.repos[state.repoNumber].rightAlignGraphText;
         }
         
         
@@ -379,6 +387,10 @@ function closeWindow(){
     state.graph.showall = document.getElementById('showAll').checked;
     state.graph.swimlanes = document.getElementById('graph_mode_switch').checked;  // True if swimlanes, false if compressed view
     state.graph.showHiddenBranches = document.getElementById('showHidden').checked;
+    const rightAlignEl = document.getElementById('rightAlignText');
+    if (rightAlignEl && state.repos[state.repoNumber]) {
+        state.repos[state.repoNumber].rightAlignGraphText = rightAlignEl.checked;
+    }
     state.graph.showLongHash = showLongHash;  // Value changed in popup window (but stored in variable instead, since popup may not be open)
     opener.saveSettings();
 
@@ -396,7 +408,8 @@ function toggleDate( show){
           document.getElementById('datesSwimLane').style.visibility = 'hidden';  
           document.getElementById('datesSwimLane').style.width = '0'; 
     }
-    document.getElementById('graphContent').style.left = document.getElementById('mySvg').getBoundingClientRect()['x'] + document.getElementById('mySvg').getBoundingClientRect()['width'];
+    const mySvg = document.getElementById('mySvg');
+    document.getElementById('graphContent').style.left = mySvg.offsetLeft + 'px';
 
 }
 function updateImageUrl(image_id, new_image_url) {
@@ -993,7 +1006,7 @@ async function drawGraph( document, splitted, branchHistory, history){
       
          NUMBER_OF_KNOWN_BRANCHES = branchNames.size;
          //let HIGHEST_LANE = 1;
-         let HIGHEST_LANE = 9;
+         let HIGHEST_LANE = 1;
 
          
          nodeMap.delete("");  // Delete empty node
@@ -1182,8 +1195,7 @@ async function drawGraph( document, splitted, branchHistory, history){
                     HIGHEST_LANE = commit.x;
                 }
                    
-                // Add message text 
-                graphContent += parseMessage( commit.hash, commit.message, commit.decoration, commit.notFoundInSearch, stashArray, sortedLocalBranchList)
+                commit._stashArray = stashArray;
   
         } // End PASS 2
  
@@ -1198,6 +1210,34 @@ async function drawGraph( document, splitted, branchHistory, history){
              *    x0, y0 is coordinate of a commit
           
         */
+        // Compute per-row rightmost active lane (including connection spans) and apply ±1 row local smoothing
+        const baseRowMaxLane = commitArray.map((commit, j) => {
+            let maxLane = (commit._rowMaxLane !== undefined) ? commit._rowMaxLane : commit.x;
+            if (Array.isArray(commit.occupiedColumns)) {
+                for (let col = 0; col < commit.occupiedColumns.length; col++) {
+                    if (commit.occupiedColumns[col] > commit.y && col > maxLane) {
+                        maxLane = col;
+                    }
+                }
+            }
+            if (j > 0 && Array.isArray(commitArray[j - 1].occupiedColumns)) {
+                const prevCols = commitArray[j - 1].occupiedColumns;
+                for (let col = 0; col < prevCols.length; col++) {
+                    if (prevCols[col] >= commit.y && col > maxLane) {
+                        maxLane = col;
+                    }
+                }
+            }
+            return maxLane;
+        });
+
+        const maxGraphLane = baseRowMaxLane.reduce((acc, lane) => (lane > acc ? lane : acc), HIGHEST_LANE);
+        HIGHEST_LANE = maxGraphLane;
+        const currentRepo = state && state.repos && state.repos[state.repoNumber];
+        let useRightAlignedText = currentRepo ? (currentRepo.rightAlignGraphText !== false) : true;
+        const flowMargins = [];
+        const helpLines = [];
+
         for(var j = 0; j < commitArray.length; j++) { 
  
             let commit = commitArray[j];
@@ -1205,16 +1245,30 @@ async function drawGraph( document, splitted, branchHistory, history){
             let y0 = commit.y;
             
             let hashInThisRow = commit.hash;
-            
+
+            let rowMaxLane = baseRowMaxLane[j];
+            if (j > 0 && baseRowMaxLane[j - 1] > rowMaxLane) {
+                rowMaxLane = baseRowMaxLane[j - 1];
+            }
+            if (j + 1 < baseRowMaxLane.length && baseRowMaxLane[j + 1] > rowMaxLane) {
+                rowMaxLane = baseRowMaxLane[j + 1];
+            }
+            const flowMarginPx = LEFT_OFFSET + (rowMaxLane + 1) * COL_WIDTH;
+            flowMargins.push(flowMarginPx);
+            const effectiveRowLane = useRightAlignedText ? maxGraphLane : rowMaxLane;
+            const textLeftMarginPx = LEFT_OFFSET + (effectiveRowLane + 1) * COL_WIDTH;
+            graphContent += parseMessage( commit.hash, commit.message, commit.decoration, commit.notFoundInSearch, commit._stashArray || [], sortedLocalBranchList, textLeftMarginPx );
             
             
   
             // Draw SVG horizontal help-line 
-            draw.line( LEFT_OFFSET + x0 * COL_WIDTH, 
-                       TOP_OFFSET + y0 * ROW_HEIGHT , 
-                       LEFT_OFFSET + HIGHEST_LANE * COL_WIDTH , 
-                       TOP_OFFSET + y0 * ROW_HEIGHT
-                    ).stroke({ color: '#888', width: 0.25}); 
+            helpLines.push(
+                draw.line( LEFT_OFFSET + x0 * COL_WIDTH, 
+                           TOP_OFFSET + y0 * ROW_HEIGHT , 
+                           textLeftMarginPx - 4 , 
+                           TOP_OFFSET + y0 * ROW_HEIGHT
+                        ).stroke({ color: '#888', width: 0.25})
+            ); 
   
 
             // Identify unadvanced 0-commit local branches pointing to this commit
@@ -1256,6 +1310,62 @@ async function drawGraph( document, splitted, branchHistory, history){
             document.getElementById('graphContent').innerHTML = graphContent;    
         
             toggleDate( state.graph.showdate); // Show / hide date column    
+
+            // Auto-disable Right-align text if rendered commit messages extend behind #rightInsert (unless user manually toggled it)
+            if ((typeof allowAutoDisableRightAlign === 'undefined' || allowAutoDisableRightAlign) && useRightAlignedText && maxGraphLane >= 2 && typeof document !== 'undefined') {
+                const rightInsertEl = document.getElementById('rightInsert');
+                const mySvgEl = document.getElementById('mySvg');
+                const zoomboxEl = document.getElementById('zoombox');
+                const graphContentEl = document.getElementById('graphContent');
+                if (rightInsertEl && mySvgEl && graphContentEl && typeof rightInsertEl.getBoundingClientRect === 'function' && typeof mySvgEl.getBoundingClientRect === 'function') {
+                    const rightInsertRect = rightInsertEl.getBoundingClientRect();
+                    const svgRect = mySvgEl.getBoundingClientRect();
+                    const zoomVal = (zoomboxEl && parseFloat(zoomboxEl.style.zoom)) || 1;
+                    const rightAlignedMargin = LEFT_OFFSET + (maxGraphLane + 1) * COL_WIDTH;
+                    const textStartViewportX = svgRect.left + rightAlignedMargin * zoomVal;
+
+                    let rowsBehindCount = 0;
+                    let movableRowsCount = 0;
+                    if (typeof graphContentEl.querySelectorAll === 'function') {
+                        const textEls = graphContentEl.querySelectorAll('.text');
+                        for (let k = 0; k < textEls.length && k < flowMargins.length; k++) {
+                            if (flowMargins[k] < rightAlignedMargin) {
+                                movableRowsCount++;
+                                if (typeof textEls[k].getBoundingClientRect === 'function') {
+                                    const r = textEls[k].getBoundingClientRect();
+                                    if (r.right > rightInsertRect.left + 40) {
+                                        rowsBehindCount++;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    const tooClose = rightInsertRect.width > 0 && rightInsertRect.left > 0 && textStartViewportX >= rightInsertRect.left - 120;
+                    const tooManyBehind = rightInsertRect.width > 0 && rightInsertRect.left > 0 && movableRowsCount > 0 && (rowsBehindCount >= 3 || (rowsBehindCount / movableRowsCount) >= 0.2);
+                    if (tooClose || tooManyBehind) {
+                        if (currentRepo) {
+                            currentRepo.rightAlignGraphText = false;
+                        }
+                        const rightAlignEl = document.getElementById('rightAlignText');
+                        if (rightAlignEl) {
+                            rightAlignEl.checked = false;
+                        }
+                        if (typeof opener !== 'undefined' && opener && typeof opener.saveSettings === 'function') {
+                            opener.saveSettings();
+                        }
+                        let flowHtml = '';
+                        for (let k = 0; k < commitArray.length; k++) {
+                            const c = commitArray[k];
+                            flowHtml += parseMessage(c.hash, c.message, c.decoration, c.notFoundInSearch, c._stashArray || [], sortedLocalBranchList, flowMargins[k]);
+                            if (helpLines[k] && typeof helpLines[k].attr === 'function') {
+                                helpLines[k].attr('x2', flowMargins[k] - 4);
+                            }
+                        }
+                        graphContentEl.innerHTML = flowHtml;
+                    }
+                }
+            }
     
     
             // Draw branch-title circle in correct color
@@ -1393,6 +1503,14 @@ async function drawGraph( document, splitted, branchHistory, history){
                     // Prepared for vertical to left, but this cannot happen because of "false" in a above getFreeLane(commit,false) call.
                     if ( (lineCol < x0) && (lineCol < x1) ) { // vertical to the left
                         type = 7;
+                    }
+                }
+
+            // Record the rightmost lane touched by this connection across all spanned rows
+                const connMaxLane = Math.max(x0, x1, lineCol);
+                for (let r = Math.max(0, y1); r <= Math.min(commitArray.length - 1, y0); r++) {
+                    if (commitArray[r]._rowMaxLane === undefined || connMaxLane > commitArray[r]._rowMaxLane) {
+                        commitArray[r]._rowMaxLane = connMaxLane;
                     }
                 }
         
@@ -1685,7 +1803,7 @@ async function drawGraph( document, splitted, branchHistory, history){
         const PIN_IMG2 = ' src="' + PINNED_DISABLED_IMAGE + '"> ';
         return PIN_IMG1 + ` onclick="setPinned('` + hash + `')" ` + PIN_IMG2;
     }        
-    function parseMessage( hash, text, decoration, notFoundInSearch, stashArray, localBranchList){
+    function parseMessage( hash, text, decoration, notFoundInSearch, stashArray, localBranchList, leftMarginPx){
                 
         let cl = 'text';
         
@@ -1755,7 +1873,8 @@ async function drawGraph( document, splitted, branchHistory, history){
             tagHtml += `<div class="tagBox">${TAG_ICON_SVG}<pre class="tagText">${safeTag} &nbsp;</pre></div>`;
         }
 
-        let html = '<div class="' + cl + styling + '" id="' + hash + '" >' + `<pre>` + drawPinnedImage(hash) +  text + `</pre>` + ' </div>' ;
+        const styleAttr = (leftMarginPx !== undefined) ? ` style="margin-left: ${leftMarginPx}px;"` : '';
+        let html = '<div class="' + cl + styling + '" id="' + hash + '"' + styleAttr + ' >' + `<pre>` + drawPinnedImage(hash) +  text + `</pre>` + ' </div>' ;
         //html +=  '<pre  class="stash"> &nbsp;' + stashHtml  + '</pre>'
         html += stashHtml;
         html += headHtml;

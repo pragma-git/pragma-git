@@ -369,11 +369,28 @@ async function runTests() {
     {
         const { sandbox, mockDoc } = createSandbox(['main', 'feature'], 'main');
         sandbox.MODE = 'git-log-graph';
+        sandbox.state.repos[0].rightAlignGraphText = false;
         const splitted = [
+            makeLogRow({
+                subject: 'Top on main',
+                date: '2026-12-29T15:00:00+01:00',
+                decoration: ' (HEAD &#10142; main)',
+                hash: '1111',
+                parents: ['0000'],
+                note: 'main'
+            }),
+            makeLogRow({
+                subject: 'Before merge on main',
+                date: '2026-12-29T14:00:00+01:00',
+                decoration: '',
+                hash: '0000',
+                parents: ['ffff'],
+                note: 'main'
+            }),
             makeLogRow({
                 subject: 'Merge feature',
                 date: '2026-12-29T13:00:00+01:00',
-                decoration: ' (HEAD &#10142; main)',
+                decoration: '',
                 hash: 'ffff',
                 parents: ['eeee', 'dddd'],
                 note: 'main'
@@ -404,17 +421,148 @@ async function runTests() {
             })
         ];
 
-        const history = splitted.map((_, i) => ({ hash: ['ffff', 'eeee', 'dddd', 'cccc'][i] }));
+        const history = splitted.map((_, i) => ({ hash: ['1111', '0000', 'ffff', 'eeee', 'dddd', 'cccc'][i] }));
         await sandbox.drawGraph(mockDoc, splitted, [], history);
 
+        const commitTop = sandbox.nodeMap.get('1111');
         const commitF = sandbox.nodeMap.get('ffff');
         const commitE = sandbox.nodeMap.get('eeee');
         const commitD = sandbox.nodeMap.get('dddd');
         const commitC = sandbox.nodeMap.get('cccc');
-        assert.strictEqual(commitF.x, 0, 'Top commit in compress mode must start at column 0');
+        assert.strictEqual(commitTop.x, 0, 'Top commit in compress mode must start at column 0');
+        assert.strictEqual(commitF.x, 0, 'Merge commit in compress mode stays in column 0');
         assert.strictEqual(commitE.x, 0, 'Main branch stays in column 0 in compress mode');
         assert.strictEqual(commitD.x, 1, 'Side branch takes column 1 when column 0 is occupied');
         assert.strictEqual(commitC.x, 0, 'Main branch continues in column 0');
+
+        // Verify per-row text offset clears connection spans (merge/branch lines) and narrows back down away from branches
+        const renderedHtml = mockDoc.getElementById('graphContent').innerHTML;
+        const marginTop = renderedHtml.match(/id="1111" style="margin-left: (\d+)px;"/);
+        const marginF = renderedHtml.match(/id="ffff" style="margin-left: (\d+)px;"/);
+        const marginD = renderedHtml.match(/id="dddd" style="margin-left: (\d+)px;"/);
+        const marginC = renderedHtml.match(/id="cccc" style="margin-left: (\d+)px;"/);
+        assert.ok(marginTop && marginF && marginD && marginC, 'Rendered commit rows must have per-row margin-left');
+        assert.strictEqual(Number(marginTop[1]), 15 + 1 * 25, 'Row 1111 away from branch/merge span has compact offset');
+        assert.strictEqual(Number(marginF[1]), 15 + 2 * 25, 'Merge row F clears connection going to lane 1');
+        assert.strictEqual(Number(marginD[1]), 15 + 2 * 25, 'Row D with lanes 0 and 1 active shifts right by one column');
+        assert.strictEqual(Number(marginC[1]), 15 + 2 * 25, 'Row C receiving branch from lane 1 clears lane 1');
+    }
+
+    // 6. Swim-lanes mode per-repo rightAlignGraphText (defaults to true, can be disabled per repo)
+    {
+        const { sandbox, mockDoc } = createSandbox(['main', 'feature'], 'main');
+        sandbox.MODE = 'swim-lanes';
+        // rightAlignGraphText is omitted (not in settings.json) -> defaults to true
+        const splitted = [
+            makeLogRow({
+                subject: 'Top on main',
+                date: '2026-12-29T15:00:00+01:00',
+                decoration: ' (HEAD &#10142; main)',
+                hash: '1111',
+                parents: ['0000'],
+                note: 'main'
+            }),
+            makeLogRow({
+                subject: 'Before merge on main',
+                date: '2026-12-29T14:00:00+01:00',
+                decoration: '',
+                hash: '0000',
+                parents: ['ffff'],
+                note: 'main'
+            }),
+            makeLogRow({
+                subject: 'Merge feature',
+                date: '2026-12-29T13:00:00+01:00',
+                decoration: '',
+                hash: 'ffff',
+                parents: ['eeee', 'dddd'],
+                note: 'main'
+            }),
+            makeLogRow({
+                subject: 'On main 2',
+                date: '2026-12-29T12:00:00+01:00',
+                decoration: '',
+                hash: 'eeee',
+                parents: ['cccc'],
+                note: 'main'
+            }),
+            makeLogRow({
+                subject: 'Feature commit',
+                date: '2026-12-29T11:00:00+01:00',
+                decoration: ' (feature)',
+                hash: 'dddd',
+                parents: ['cccc'],
+                note: 'feature'
+            }),
+            makeLogRow({
+                subject: 'On main 1',
+                date: '2026-12-29T10:00:00+01:00',
+                decoration: '',
+                hash: 'cccc',
+                parents: [],
+                note: 'main'
+            })
+        ];
+
+        const history = splitted.map((_, i) => ({ hash: ['1111', '0000', 'ffff', 'eeee', 'dddd', 'cccc'][i] }));
+        await sandbox.drawGraph(mockDoc, splitted, [], history);
+
+        let renderedHtml = mockDoc.getElementById('graphContent').innerHTML;
+        let marginTop = renderedHtml.match(/id="1111" style="margin-left: (\d+)px;"/);
+        let marginD = renderedHtml.match(/id="dddd" style="margin-left: (\d+)px;"/);
+        assert.ok(marginTop && marginD, 'Rendered commit rows must have margin-left');
+        assert.strictEqual(marginTop[1], marginD[1], 'Default rightAlignGraphText in swim-lanes mode aligns all rows to the same right column');
+
+        // Now disable rightAlignGraphText for this repo
+        const flowRun = createSandbox(['main', 'feature'], 'main');
+        flowRun.sandbox.MODE = 'swim-lanes';
+        flowRun.sandbox.state.repos[0].rightAlignGraphText = false;
+        await flowRun.sandbox.drawGraph(flowRun.mockDoc, splitted, [], history);
+
+        renderedHtml = flowRun.mockDoc.getElementById('graphContent').innerHTML;
+        marginTop = renderedHtml.match(/id="1111" style="margin-left: (\d+)px;"/);
+        marginD = renderedHtml.match(/id="dddd" style="margin-left: (\d+)px;"/);
+        assert.ok(Number(marginTop[1]) < Number(marginD[1]), 'With rightAlignGraphText=false, top row follows local flow closer to lane 0');
+
+        // Auto-disable rightAlignGraphText if right-aligned text would start behind or extend behind #rightInsert
+        const narrowRun = createSandbox(['main', 'feature', 'b3'], 'main');
+        narrowRun.sandbox.MODE = 'swim-lanes';
+        narrowRun.sandbox.document = narrowRun.mockDoc;
+        narrowRun.mockDoc.getElementById('rightInsert').getBoundingClientRect = () => ({ left: 500, width: 180 });
+        narrowRun.mockDoc.getElementById('mySvg').getBoundingClientRect = () => ({ left: 20 });
+        narrowRun.mockDoc.getElementById('graphContent').querySelectorAll = () => ([
+            { getBoundingClientRect: () => ({ right: 560 }) },
+            { getBoundingClientRect: () => ({ right: 580 }) },
+            { getBoundingClientRect: () => ({ right: 570 }) }
+        ]);
+        const wideSplitted = [
+            ...splitted,
+            makeLogRow({
+                subject: 'Third branch',
+                date: '2026-12-29T09:00:00+01:00',
+                decoration: ' (b3)',
+                hash: 'bbbb',
+                parents: ['cccc'],
+                note: 'b3'
+            })
+        ];
+        const wideHistory = wideSplitted.map((_, i) => ({ hash: ['1111', '0000', 'ffff', 'eeee', 'dddd', 'cccc', 'bbbb'][i] }));
+        await narrowRun.sandbox.drawGraph(narrowRun.mockDoc, wideSplitted, [], wideHistory);
+
+        assert.strictEqual(narrowRun.sandbox.state.repos[0].rightAlignGraphText, false, 'Auto-disables rightAlignGraphText when text would hide behind #rightInsert');
+        assert.strictEqual(narrowRun.mockDoc.getElementById('rightAlignText').checked, false, 'Unchecks #rightAlignText when auto-disabled');
+        renderedHtml = narrowRun.mockDoc.getElementById('graphContent').innerHTML;
+        marginTop = renderedHtml.match(/id="1111" style="margin-left: (\d+)px;"/);
+        marginD = renderedHtml.match(/id="dddd" style="margin-left: (\d+)px;"/);
+        assert.ok(Number(marginTop[1]) < Number(marginD[1]), 'Auto-disabled rightAlignGraphText falls back to local flow offsets');
+
+        // When user manually toggles #rightAlignText (allowAutoDisableRightAlign = false), do not reset it
+        narrowRun.sandbox.allowAutoDisableRightAlign = false;
+        narrowRun.sandbox.state.repos[0].rightAlignGraphText = true;
+        narrowRun.mockDoc.getElementById('rightAlignText').checked = true;
+        await narrowRun.sandbox.drawGraph(narrowRun.mockDoc, wideSplitted, [], wideHistory);
+        assert.strictEqual(narrowRun.sandbox.state.repos[0].rightAlignGraphText, true, 'Manual toggle is preserved and not auto-reset');
+        assert.strictEqual(narrowRun.mockDoc.getElementById('rightAlignText').checked, true, 'Checkbox stays checked after manual toggle');
     }
 
     console.log('PASS: All graph.js branch assignment and swimlane tests passed!');

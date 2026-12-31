@@ -10556,8 +10556,9 @@ function loadSettings(settingsFile){
         repoState.autoPushToRemote = setting( repoStateIn.autoPushToRemote, true );
         repoState.NoFF_merge = setting( repoStateIn.NoFF_merge, true );
         
-        // Hidden branches
+        // Hidden branches & graph text alignment
         repoState.hiddenBranches = setting( repoStateIn.hiddenBranches, [] );
+        repoState.rightAlignGraphText = setting( repoStateIn.rightAlignGraphText, true );
         
         // Draft message / Mental note
         repoState.draftMessage = setting( repoStateIn.draftMessage, '' );

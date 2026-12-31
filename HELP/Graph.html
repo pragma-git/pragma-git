@@ -192,5 +192,18 @@
             (*) Branches can be hidden using the settings icon
             (click main-window <img class="inline-icon" src="../images/settings_black.png" height="17" width="17"> icon, and then Branch tab).
         </p>
+
+        <h4>Right-align text</h4>
+        <p>
+            <input id="rightAlignText" name="rightAlignText" type="checkbox" checked> <label for="rightAlignText">Right-align text</label>,
+            this option is saved per repository and applies to both <b>lanes</b> and <b>compress</b> modes.
+        </p>
+        <p>
+            When checked (default), all commit messages align in a single vertical column to the right of the widest part of the graph.
+            When unchecked, each commit message follows the local width of the graph—shifting right where branches fan out, and moving back left where the graph is narrower.
+        </p>
+        <p>
+            If right-aligned text would extend behind the branch list, Pragma-git automatically unchecks this option when opening the graph (you can still toggle it manually while the window is open).
+        </p>
     </div>
 </div>

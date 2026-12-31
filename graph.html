@@ -85,12 +85,17 @@
         
         #graphContent {
             position: absolute;
-            left: 350px;
+            left: 0px;
             width: max-content;
             height: auto;
             /* padding-left: 10; */
             vertical-align: top;
             margin-top: -6px; /* 0.5 * IMG_H */
+            pointer-events: none;
+        }
+
+        #graphContent > * {
+            pointer-events: auto;
         }
                        
         #colorHeader {
@@ -453,6 +458,13 @@
             <div id=hiddenBranchesDiv>
             <input id="showHidden" name="showHidden" type="checkbox" onchange="state.graph.showHiddenBranches = !state.graph.showHiddenBranches; injectIntoJs(document);"> 
             <label for="showHidden" style="position: relative;" >Color Hidden Branches</label>
+            <br>
+            <br>
+            </div>
+
+            <div id="rightAlignTextDiv" style="float: none; height: auto;">
+            <input id="rightAlignText" name="rightAlignText" type="checkbox" onchange="allowAutoDisableRightAlign = false; if (state.repos[state.repoNumber]) { state.repos[state.repoNumber].rightAlignGraphText = this.checked; opener.saveSettings(); } injectIntoJs(document);">
+            <label for="rightAlignText" style="position: relative;">Right-align text</label>
             <br>
             <br>
             </div>
