@@ -74,6 +74,41 @@ console.log('Running Suite: SSH Folder & Repository Validation Tests');
         } else {
             assertFail('2.6: Inaccessible host classification', `exists=${exists6}, reason=${sshLib.fs_existsSync.lastReason}`);
         }
+
+        // Test 7: fs_isGitRepo detects standard Git repo (local and SSH)
+        const isRepoLocal7 = await sshLib.fs_isGitRepo(repoDir);
+        const isRepoSsh7 = await sshLib.fs_isGitRepo(env.makeSshUrl(repoDir));
+        if (isRepoLocal7 === true && isRepoSsh7 === true) {
+            assertPass('2.7: fs_isGitRepo() detects standard Git repo on local and SSH');
+        } else {
+            assertFail('2.7: fs_isGitRepo() standard repo detection', `local=${isRepoLocal7}, ssh=${isRepoSsh7}`);
+        }
+
+        // Test 8: fs_isGitRepo detects Git worktree (.git pointer file) on local and SSH
+        execSync(`git -C "${repoDir}" -c user.name="Test" -c user.email="test@example.com" commit --allow-empty -m "init"`, { stdio: 'ignore' });
+        const worktreeDir = path.join(env.sandboxDir, 'linked_worktree');
+        execSync(`git -C "${repoDir}" worktree add -b wt-branch "${worktreeDir}"`, { stdio: 'ignore' });
+        const isWtLocal8 = await sshLib.fs_isGitRepo(worktreeDir);
+        const isWtSsh8 = await sshLib.fs_isGitRepo(env.makeSshUrl(worktreeDir));
+        if (isWtLocal8 === true && isWtSsh8 === true) {
+            assertPass('2.8: fs_isGitRepo() detects Git worktree (.git file) on local and SSH');
+        } else {
+            assertFail('2.8: fs_isGitRepo() worktree detection', `local=${isWtLocal8}, ssh=${isWtSsh8}`);
+        }
+
+        // Test 9: fs_isGitRepo rejects plain directory and broken .git gitdir pointer
+        const brokenWtDir = path.join(env.sandboxDir, 'broken_worktree');
+        fs.mkdirSync(brokenWtDir, { recursive: true });
+        fs.writeFileSync(path.join(brokenWtDir, '.git'), 'gitdir: ../nonexistent_gitdir\n', 'utf8');
+        const isPlainLocal9 = await sshLib.fs_isGitRepo(plainDir);
+        const isPlainSsh9 = await sshLib.fs_isGitRepo(env.makeSshUrl(plainDir));
+        const isBrokenLocal9 = await sshLib.fs_isGitRepo(brokenWtDir);
+        const isBrokenSsh9 = await sshLib.fs_isGitRepo(env.makeSshUrl(brokenWtDir));
+        if (isPlainLocal9 === false && isPlainSsh9 === false && isBrokenLocal9 === false && isBrokenSsh9 === false) {
+            assertPass('2.9: fs_isGitRepo() rejects plain dir and broken .git pointer on local and SSH');
+        } else {
+            assertFail('2.9: fs_isGitRepo() negative checks', `plainLocal=${isPlainLocal9}, plainSsh=${isPlainSsh9}, brokenLocal=${isBrokenLocal9}, brokenSsh=${isBrokenSsh9}`);
+        }
     } catch (err) {
         assertFail('2.x: Unexpected error in folder validation suite', err.stack || err.message);
     } finally {
