@@ -617,7 +617,7 @@ async function _callback( name, event){
             try{                    
                 // Check that repo (both normal and ssh-folder)
                 let repoKey = (global.state.repos[ Number(id)] && global.state.repos[ Number(id)].sshKey) ? global.state.repos[ Number(id)].sshKey : '';
-                isRepo = await fs_existsSync( `${global.state.repos[ Number(id)].localFolder}/.git/HEAD`, repoKey ); 
+                isRepo = await fs_isGitRepo( global.state.repos[ Number(id)].localFolder, repoKey ); 
                 if ( isRepo == false ){
                     // Silently revert to previous repository without showing blocking alert dialogs
                     // (the visual red text, reason tag, and Fix button in Settings provide clear non-modal feedback)
@@ -3377,7 +3377,7 @@ async function recheckRepoStatus(repoIndex, skipTableRedraw = false) {
         opener.cachedLocalStatus.localFolder[repoIndex] = folder;
         if (exists) {
             opener.cachedLocalStatus.ping[repoIndex] = true;
-            let isRepo = await fs_existsSync(`${folder}/.git/HEAD`, repoKey);
+            let isRepo = await fs_isGitRepo(folder, repoKey);
             opener.cachedLocalStatus.isRepo[repoIndex] = isRepo;
             opener.cachedLocalStatus.reason[repoIndex] = isRepo ? '' : 'not a repo';
             try {

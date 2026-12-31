@@ -603,9 +603,9 @@ async function _callback( name, event){
         let currentFolder = state.repos[state.repoNumber].localFolder;
         if ( currentFolder.startsWith('ssh:') ){  
             try{
-                // Single SSH check on .git/HEAD verifies both folder existence and valid git repo at once
+                // Single SSH check on .git/HEAD verifies both folder existence and valid git repo at once (with worktree .git file fallback)
                 let repoKey = state.repos[state.repoNumber].sshKey || '';
-                isRepo = await fs_existsSync( `${currentFolder}/.git/HEAD`, repoKey );
+                isRepo = await fs_isGitRepo( currentFolder, repoKey );
                 if (!isRepo) {
                     // Silently revert to previous repository without blocking modal dialog;
                     // the greyed-out repo menu and footer indicator provide non-intrusive feedback
@@ -629,7 +629,7 @@ async function _callback( name, event){
             // Local folder check (await required because fs_existsSync is async)
             if ( await fs_existsSync(currentFolder) ) {
                 try{
-                    isRepo = await fs_existsSync( `${currentFolder}/.git/HEAD` );
+                    isRepo = await fs_isGitRepo( currentFolder );
                     if (!isRepo) {
                         displayLongAlert('Repository Error', 'Repository missing', 'error'); 
                         noDialog = false;
@@ -3219,7 +3219,7 @@ async function _callback( name, event){
         // Dialog if repo does not exist
         try{
             var isRepo;
-            isRepo = await fs_existsSync( `${folder}/.git/HEAD` );
+            isRepo = await fs_isGitRepo( folder );
             
             console.log('dropFolder CHECK IF REPO = ' + isRepo);
             
@@ -3516,7 +3516,7 @@ async function _update2(){
     } else {
         try{
             folderExists = await fs_existsSync( fullFolderPath );
-            isRepo = folderExists ? await fs_existsSync( `${fullFolderPath}/.git/HEAD` ) : false;
+            isRepo = folderExists ? await fs_isGitRepo( fullFolderPath ) : false;
         }catch (err){
             console.error(err);
         }
@@ -7506,8 +7506,8 @@ async function cacheLocalFolderExistStatus( start = 0 ){
         // Figure out if git repository two ways: 1) if ssh, look for .git/HEAD first (single SSH call); 2) if local repo, use git to check 
 
         if ( folder.startsWith('ssh:') ){
-            // Probe .git/HEAD first: verifies both folder and repo in a single SSH call for valid repos
-            let hasGitHead = await fs_existsSync( `${folder}/.git/HEAD`, repoKey );
+            // Probe .git/HEAD first (with worktree .git file fallback): verifies both folder and repo in a single SSH call for standard repos
+            let hasGitHead = await fs_isGitRepo( folder, repoKey );
             if ( hasGitHead ){
                 cachedLocalStatus.exists[ repoNumber] = true;
                 cachedLocalStatus.isRepo[ repoNumber] = true;
