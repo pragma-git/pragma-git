@@ -305,7 +305,11 @@ async function runTests() {
             assertFail('5.10: Gitea ci-status gitea/tea', `success=${describe(ok)} failure=${describe(fail)} none=${describe(none)}`);
         }
     } catch (err) {
-        assertFail('5.10: Gitea ci-status gitea/tea', err.message);
+        if (/40[13]|429|50[234]|rate limit|cloudflare|blocked|unavailable|unknown|timed out|timeout/i.test(err.message)) {
+            console.log(`  ${YELLOW}[SKIP]${NORMAL} 5.10: Gitea ci-status gitea/tea (API timeout, rate limit, or unavailable): ${err.message}`);
+        } else {
+            assertFail('5.10: Gitea ci-status gitea/tea', err.message);
+        }
     }
 
     printSuiteResult();

@@ -269,7 +269,8 @@ class gitea extends General_git_rest_api {
                                     out = { status: 'none', url: null };
                                 }
                             } else {
-                                throw new Error(`Gitea commit status API error (${statusRes.status || 'unknown'})`);
+                                const detail = statusRes.errorMessage ? `: ${statusRes.errorMessage}` : '';
+                                throw new Error(`Gitea commit status API error (${statusRes.status || 'unknown'})${detail}`);
                             }
                         }catch (err){
                             global.warn(err);
