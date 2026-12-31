@@ -317,31 +317,52 @@ async function runTests() {
         assert.strictEqual(commitC.unadvancedBranches.length, 0, 'Commit C has no unadvanced branches once F is committed');
         assert.strictEqual(commitF.unadvancedBranches.length, 0, 'Commit F has no unadvanced branches');
 
-        // 4. Tag pill rendering tests
-        const tagOnly = JSON.parse(JSON.stringify(sandbox.extractTagsFromDecoration(' (tag: v1.0)')));
-        assert.deepStrictEqual(tagOnly, { tags: ['v1.0'], remainingDecoration: '' });
+        // 4. Tag, HEAD, and branch pill rendering tests
+        const tagOnly = JSON.parse(JSON.stringify(sandbox.extractDecorations(' (tag: v1.0)')));
+        assert.deepStrictEqual(tagOnly, { head: '', branches: [], tags: ['v1.0'] });
 
-        const mixed = JSON.parse(JSON.stringify(sandbox.extractTagsFromDecoration(' (HEAD &#10142; main, tag: v1.0, tag: release-2, origin/main)')));
+        const mixed = JSON.parse(JSON.stringify(sandbox.extractDecorations(' (HEAD &#10142; main, tag: v1.0, tag: release-2, origin/main)')));
         assert.deepStrictEqual(mixed, {
-            tags: ['v1.0', 'release-2'],
-            remainingDecoration: ' (HEAD &#10142; main, origin/main)'
+            head: 'HEAD &#10142; main',
+            branches: ['origin/main'],
+            tags: ['v1.0', 'release-2']
         });
 
-        const noTags = JSON.parse(JSON.stringify(sandbox.extractTagsFromDecoration(' (HEAD &#10142; main)')));
-        assert.deepStrictEqual(noTags, {
-            tags: [],
-            remainingDecoration: ' (HEAD &#10142; main)'
+        const detached = JSON.parse(JSON.stringify(sandbox.extractDecorations(' (HEAD, tag: v1.0)')));
+        assert.deepStrictEqual(detached, {
+            head: 'HEAD',
+            branches: [],
+            tags: ['v1.0']
+        });
+
+        const branchOnly = JSON.parse(JSON.stringify(sandbox.extractDecorations(' (origin/main, main)', ['main', 'feature/foo', 'remotes/origin/main', 'remotes/upstream/dev'])));
+        assert.deepStrictEqual(branchOnly, {
+            head: '',
+            branches: ['main', 'origin/main'],
+            tags: []
+        });
+
+        const localFirst = JSON.parse(JSON.stringify(sandbox.extractDecorations(' (origin/main, upstream/dev, feature/foo, main)', ['main', 'feature/foo', 'remotes/origin/main', 'remotes/upstream/dev'])));
+        assert.deepStrictEqual(localFirst, {
+            head: '',
+            branches: ['feature/foo', 'main', 'origin/main', 'upstream/dev'],
+            tags: []
         });
 
         const graphHtml = mockDoc.getElementById('graphContent').innerHTML;
         assert.ok(graphHtml.includes('<div class="tagBox">'), 'Tagged commit must render a .tagBox pill');
         assert.ok(graphHtml.includes('<svg class="tagIcon"'), 'Tag pill must include the SVG tag icon');
         assert.ok(graphHtml.includes('<pre class="tagText">v1.0 &nbsp;</pre>'), 'Tag pill must display the tag name');
-        assert.ok(graphHtml.includes('<pre id="desc_cccc" class="decoration"></pre>'), 'Tag-only commit must leave desc_cccc empty without stray parens');
+        assert.ok(graphHtml.includes('<pre id="desc_cccc" class="decoration"></pre>'), 'Commit must keep desc_cccc element for legend blink');
+        assert.ok(graphHtml.includes('<div class="headBox">'), 'HEAD commit must render a .headBox pill');
+        assert.ok(graphHtml.includes('<pre class="headText">HEAD &#10142; new-branch &nbsp;</pre>'), 'HEAD pill must display HEAD -> branch');
+        assert.ok(graphHtml.includes('<div class="branchBox">'), 'Branch tip commit must render a .branchBox pill');
+        assert.ok(graphHtml.includes('<pre class="branchText">main &nbsp;</pre>'), 'Branch pill must display the branch name');
 
-        const mixedHtml = sandbox.parseMessage('aaaa', 'Mixed commit', ' (HEAD &#10142; main, tag: v2.0)', false, []);
+        const mixedHtml = sandbox.parseMessage('aaaa', 'Mixed commit', ' (HEAD &#10142; main, tag: v2.0, origin/main)', false, []);
+        assert.ok(mixedHtml.includes('<pre class="headText">HEAD &#10142; main &nbsp;</pre>'), 'Mixed decoration must render HEAD pill');
+        assert.ok(mixedHtml.includes('<pre class="branchText">origin/main &nbsp;</pre>'), 'Mixed decoration must render branch pill');
         assert.ok(mixedHtml.includes('<pre class="tagText">v2.0 &nbsp;</pre>'), 'Mixed decoration must render tag pill');
-        assert.ok(mixedHtml.includes('<pre id="desc_aaaa" class="decoration"> &nbsp; (HEAD &#10142; main)</pre>'), 'Mixed decoration must preserve non-tag refs in .decoration');
     }
 
     console.log('PASS: All graph.js branch assignment and swimlane tests passed!');

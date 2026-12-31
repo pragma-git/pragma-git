@@ -19,9 +19,9 @@
 ---
 
 ### 📋 Current Status & Tasks
-* **Graph Tag Pills (`graph.html`, `graph.js`)**:
-  - Added `extractTagsFromDecoration()` and `.tagBox`/`.tagIcon`/`.tagText` styling in `graph.html` & `graph.js` (`parseMessage()`) so Git tags render as pills matching `.stashBox` with an inline SVG tag icon and `var(--graph-decoration-color)` (keeping the yellow tag color in dark mode), while preserving non-tag refs in `#desc_<hash>`.
-  - Extended `automated-tests/non_gui/app_function_calls/test_08_graph_branch_assignment.js` to cover tag extraction and pill rendering.
+* **Graph Tag, Branch & HEAD Pills (`graph.html`, `graph.js`)**:
+  - Updated `extractDecorations()` and `parseMessage()` in `graph.js`, plus `.tagBox`/`.headBox`/`.branchBox`, `.tagIcon`/`.headIcon`/`.branchIcon`, and `.tagText`/`.headText`/`.branchText` styles in `graph.html`, so `HEAD`, branch tips (local branches ordered before remote refs), and Git tags all render as pills matching `.stashBox` with inline SVG icons and `var(--graph-decoration-color)`.
+  - Extended `automated-tests/non_gui/app_function_calls/test_08_graph_branch_assignment.js` to cover `HEAD`, local-first branch ordering, and tag pill rendering.
 * **Push Re-entrancy Guard (`app.js`)**:
   - Added `isPushInProgress` and `setPushButtonBusy()` in `app.js` to guard `clicked-push-button` and `gitPush()` (via `runGitPush()`) against concurrent/double-clicked pushes and dim/disable `#top-titlebar-push-icon` while pushing.
 * **Graph Swimlane & 0-Commit Branch Fix (`graph.js`)**:

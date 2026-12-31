@@ -1183,7 +1183,7 @@ async function drawGraph( document, splitted, branchHistory, history){
                 }
                    
                 // Add message text 
-                graphContent += parseMessage( commit.hash, commit.message, commit.decoration, commit.notFoundInSearch, stashArray)
+                graphContent += parseMessage( commit.hash, commit.message, commit.decoration, commit.notFoundInSearch, stashArray, sortedLocalBranchList)
   
         } // End PASS 2
  
@@ -1685,7 +1685,7 @@ async function drawGraph( document, splitted, branchHistory, history){
         const PIN_IMG2 = ' src="' + PINNED_DISABLED_IMAGE + '"> ';
         return PIN_IMG1 + ` onclick="setPinned('` + hash + `')" ` + PIN_IMG2;
     }        
-    function parseMessage( hash, text, decoration, notFoundInSearch, stashArray){
+    function parseMessage( hash, text, decoration, notFoundInSearch, stashArray, localBranchList){
                 
         let cl = 'text';
         
@@ -1733,7 +1733,22 @@ async function drawGraph( document, splitted, branchHistory, history){
         
         
         const TAG_ICON_SVG = '<svg class="tagIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.41 11.58l-9-9C12.05 2.22 11.55 2 11 2H4c-1.1 0-2 .9-2 2v7c0 .55.22 1.05.59 1.42l9 9c.36.36.86.58 1.41.58.55 0 1.05-.22 1.41-.59l7-7c.37-.36.59-.86.59-1.41 0-.55-.23-1.06-.59-1.42zM5.5 7C4.67 7 4 6.33 4 5.5S4.67 4 5.5 4 7 4.67 7 5.5 6.33 7 5.5 7z"/></svg>';
-        const { tags, remainingDecoration } = extractTagsFromDecoration(decoration);
+        const HEAD_ICON_SVG = '<svg class="headIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm0-12a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg>';
+        const BRANCH_ICON_SVG = '<svg class="branchIcon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M11.75 2.5a.75.75 0 100 1.5.75.75 0 000-1.5zm-2.25.75a2.25 2.25 0 113 2.122V6A2.5 2.5 0 0110 8.5H6a1 1 0 00-1 1v1.128a2.251 2.251 0 11-1.5 0V5.372a2.25 2.25 0 111.5 0v1.836A2.492 2.492 0 016 7h4a1 1 0 001-1v-.628A2.25 2.25 0 019.5 3.25zM4.25 12a.75.75 0 100 1.5.75.75 0 000-1.5zM3.5 3.25a.75.75 0 111.5 0 .75.75 0 01-1.5 0z"/></svg>';
+        const { head, branches, tags } = extractDecorations(decoration, localBranchList);
+        let headHtml = '';
+        if (head) {
+            const safeHead = head
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/->/g, '&#10142;');
+            headHtml = `<div class="headBox">${HEAD_ICON_SVG}<pre class="headText">${safeHead} &nbsp;</pre></div>`;
+        }
+        let branchHtml = '';
+        for (const branchName of branches) {
+            const safeBranch = branchName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            branchHtml += `<div class="branchBox">${BRANCH_ICON_SVG}<pre class="branchText">${safeBranch} &nbsp;</pre></div>`;
+        }
         let tagHtml = '';
         for (const tagName of tags) {
             const safeTag = tagName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -1743,56 +1758,73 @@ async function drawGraph( document, splitted, branchHistory, history){
         let html = '<div class="' + cl + styling + '" id="' + hash + '" >' + `<pre>` + drawPinnedImage(hash) +  text + `</pre>` + ' </div>' ;
         //html +=  '<pre  class="stash"> &nbsp;' + stashHtml  + '</pre>'
         html += stashHtml;
+        html += headHtml;
+        html += branchHtml;
         html += tagHtml;
-        html +=  '<pre id="desc_' +  hash + '" class="decoration">' + (remainingDecoration ? ' &nbsp;' + remainingDecoration : '') + '</pre>'
+        html += '<pre id="desc_' + hash + '" class="decoration"></pre>';
 
         return html 
     };
 
 /**
- * Extract tag names from a git log decoration string and return the remaining
- * non-tag decoration string (preserving branch and HEAD refs).
+ * Extract HEAD ref, branch refs (local-centric: local branches before remote),
+ * and tag names from a git log decoration string.
  *
  * @param {string} decoration - Raw or arrow-formatted decoration string.
- * @returns {{ tags: string[], remainingDecoration: string }}
+ * @param {string[]} [localBranchList] - Branch list from gitBranchList (remotes prefixed with "remotes/").
+ * @returns {{ head: string, branches: string[], tags: string[] }}
  */
-function extractTagsFromDecoration(decoration) {
+function extractDecorations(decoration, localBranchList = []) {
     if (!decoration || !decoration.trim()) {
-        return { tags: [], remainingDecoration: '' };
+        return { head: '', branches: [], tags: [] };
     }
     let inner = decoration.trim();
-    const hasParens = inner.startsWith('(') && inner.endsWith(')');
-    if (hasParens) {
+    if (inner.startsWith('(') && inner.endsWith(')')) {
         inner = inner.slice(1, -1).trim();
     }
     if (!inner) {
-        return { tags: [], remainingDecoration: '' };
+        return { head: '', branches: [], tags: [] };
     }
 
+    const localSet = new Set();
+    const remoteSet = new Set();
+    for (const entry of localBranchList) {
+        if (entry.startsWith('remotes/')) {
+            remoteSet.add(entry.slice(8));
+        } else {
+            localSet.add(entry);
+        }
+    }
+
+    let head = '';
+    const localBranches = [];
+    const remoteBranches = [];
     const tags = [];
-    const remainingTokens = [];
     for (const rawToken of inner.split(',')) {
         const token = rawToken.trim();
         if (!token) {
             continue;
         }
-        if (token.startsWith('tag: ')) {
+        if (token === 'HEAD' || token.startsWith('HEAD &#10142; ') || token.startsWith('HEAD -> ')) {
+            head = token;
+        } else if (token.startsWith('tag: ')) {
             const tagName = token.slice('tag: '.length).trim();
             if (tagName) {
                 tags.push(tagName);
             }
         } else {
-            remainingTokens.push(token);
+            // Partition local vs remote branch tips so local branches always render before origin/...
+            const isRemote = remoteSet.has(token) || (!localSet.has(token) && token.startsWith('origin/'));
+            if (isRemote) {
+                remoteBranches.push(token);
+            } else {
+                localBranches.push(token);
+            }
         }
     }
 
-    let remainingDecoration = '';
-    if (remainingTokens.length > 0) {
-        remainingDecoration = hasParens
-            ? ' (' + remainingTokens.join(', ') + ')'
-            : ' ' + remainingTokens.join(', ');
-    }
-    return { tags, remainingDecoration };
+    // Local-centric order: all local branch pills first, then remote tracking branch pills
+    return { head, branches: localBranches.concat(remoteBranches), tags };
 }
     function markLaneAsOccupied(commit){
 
