@@ -1,6 +1,5 @@
 .DS_Store
 node_modules*/
-electron-mas/
 docs/~*
 log*.txt
 mytoken.txt

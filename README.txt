@@ -10,10 +10,9 @@ Files Added / Modified
 - electron-main.js   Electron Main process entrypoint and IPC hub.
 - nw-compat.js       Preload script injected into every BrowserWindow to
                      emulate NW.js APIs and shared-memory semantics.
-- package.json       Sets "main": "electron-main.js", adds start and
+- package.json       Sets "main": "main.js", adds start and
                      start:mas scripts (port 9223), and adds electron,
                      @electron/remote, and @electron/rebuild.
-- .gitignore         Ignores electron-mas/ downloaded binary bundle.
 - app.js             Guards document.body in focusTitlebars() so early
                      focus/blur events before <body> parses do not throw.
 - settings.js        Uses relative path for Blank.png provider icon,
@@ -130,5 +129,5 @@ How NW.js Specialties Are Mimicked
 Running
 -------
   cd /Users/jan/Documents/Projects/Pragma-git/pragma-git-electron
-  npm run start:mas    # Electron MAS build (port 9223)
+  npm run start:mas    # Electron MAS build in /Applications/electron-mas (port 9223)
   npm start            # Standard Electron build (port 9223)
