@@ -1162,10 +1162,10 @@ async function _callback( name, event){
             }
             // Run testURL in the background (parallel) so the settings UI is never blocked
             testURL(textareaId, event).then(async (workingRemote) => {
-                // Update Remote tab (only if remote is valid/working)
-                if ( workingRemote && document.getElementById('newRepoAliasTextarea').value == 'origin' ){
+                // Update Remote tab (only if remote is valid/working and this is the selected repo)
+                if ( workingRemote && realId === state.repoNumber && document.getElementById('newRepoAliasTextarea').value == 'origin' ){
                     await opener.cacheBranchList(); 
-                    getRemoteRepoInfo();
+                    await getRemoteRepoInfo();
                     updateRemoteRepos();
                     
                     let repoTabUrl = state.repos[ state.repoNumber].remoteURL;  // The url active from radio button
@@ -2058,7 +2058,10 @@ function updateRemoteRepos(){ // Displays current data in GUI
     document.getElementById('additionalRemoteURL').value = remoteRepos.fetch.URLs[ arrayIndex];    
     
     // Update the remote repo in table
-    document.getElementById( (10000 + state.repoNumber).toString() ).value = remoteRepos.fetch.URLs[ 0];   
+    const originArea = document.getElementById( (10000 + state.repoNumber).toString() );
+    if (originArea && remoteRepos.fetch.URLs && remoteRepos.fetch.URLs[0] !== undefined) {
+        originArea.value = remoteRepos.fetch.URLs[0];
+    }   
     
      
 

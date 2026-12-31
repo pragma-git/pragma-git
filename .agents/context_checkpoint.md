@@ -19,6 +19,8 @@
 ---
 
 ### 📋 Current Status & Tasks
+* **Settings `setButtonClicked` Remote Row Guard (`settings.js`)**:
+  - Guarded `setButtonClicked` so `updateRemoteRepos()` only runs when `realId === state.repoNumber`, awaited `getRemoteRepoInfo()`, and guarded `updateRemoteRepos()` line 2061 against missing `originArea` / `undefined` `remoteRepos.fetch.URLs[0]`.
 * **Graph Help, Compress Column 0 & Per-Row Text Offset (`HELP/Graph.html`, `graph.html`, `graph.js`)**:
   - Updated the **Mode switch** label in `graph.html` and `HELP/Graph.html` to `Lanes: compressed / wide` (preserving `#git` and `#lanes` IDs) to accurately describe `wide` (dedicated column per known branch) and `compressed` (reusing columns once branches end/merge, solving wide graphs in repositories with many branches), and contrasted Pragma-git's consistent-lane layout with standard Git history graphs.
   - Updated `getFreeLane()` in `graph.js` so `MODE == 'git-log-graph'` (compress mode) starts searching at column `0` instead of `1`, preventing the entire compressed graph from shifting one column to the right.
