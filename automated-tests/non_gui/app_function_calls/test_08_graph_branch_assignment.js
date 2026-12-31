@@ -316,6 +316,32 @@ async function runTests() {
         assert.notStrictEqual(commitF.x, commitC.x, 'New commit F gets its own swimlane');
         assert.strictEqual(commitC.unadvancedBranches.length, 0, 'Commit C has no unadvanced branches once F is committed');
         assert.strictEqual(commitF.unadvancedBranches.length, 0, 'Commit F has no unadvanced branches');
+
+        // 4. Tag pill rendering tests
+        const tagOnly = JSON.parse(JSON.stringify(sandbox.extractTagsFromDecoration(' (tag: v1.0)')));
+        assert.deepStrictEqual(tagOnly, { tags: ['v1.0'], remainingDecoration: '' });
+
+        const mixed = JSON.parse(JSON.stringify(sandbox.extractTagsFromDecoration(' (HEAD &#10142; main, tag: v1.0, tag: release-2, origin/main)')));
+        assert.deepStrictEqual(mixed, {
+            tags: ['v1.0', 'release-2'],
+            remainingDecoration: ' (HEAD &#10142; main, origin/main)'
+        });
+
+        const noTags = JSON.parse(JSON.stringify(sandbox.extractTagsFromDecoration(' (HEAD &#10142; main)')));
+        assert.deepStrictEqual(noTags, {
+            tags: [],
+            remainingDecoration: ' (HEAD &#10142; main)'
+        });
+
+        const graphHtml = mockDoc.getElementById('graphContent').innerHTML;
+        assert.ok(graphHtml.includes('<div class="tagBox">'), 'Tagged commit must render a .tagBox pill');
+        assert.ok(graphHtml.includes('<svg class="tagIcon"'), 'Tag pill must include the SVG tag icon');
+        assert.ok(graphHtml.includes('<pre class="tagText">v1.0 &nbsp;</pre>'), 'Tag pill must display the tag name');
+        assert.ok(graphHtml.includes('<pre id="desc_cccc" class="decoration"></pre>'), 'Tag-only commit must leave desc_cccc empty without stray parens');
+
+        const mixedHtml = sandbox.parseMessage('aaaa', 'Mixed commit', ' (HEAD &#10142; main, tag: v2.0)', false, []);
+        assert.ok(mixedHtml.includes('<pre class="tagText">v2.0 &nbsp;</pre>'), 'Mixed decoration must render tag pill');
+        assert.ok(mixedHtml.includes('<pre id="desc_aaaa" class="decoration"> &nbsp; (HEAD &#10142; main)</pre>'), 'Mixed decoration must preserve non-tag refs in .decoration');
     }
 
     console.log('PASS: All graph.js branch assignment and swimlane tests passed!');
