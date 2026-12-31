@@ -1107,6 +1107,30 @@ Module._load = function (request, parent, isMain) {
  * Electron:       Click intercepted -> remote.dialog.showOpenDialogSync({ properties: ['openDirectory'] })
  */
 window.addEventListener('DOMContentLoaded', () => {
+    // In Electron with nodeIntegration:true, find-in-nw.js's UMD wrapper assigns
+    // findAndReplaceDOMText to module.exports instead of window.findAndReplaceDOMText.
+    // Evaluate only the UMD part with a local module object so window.findAndReplaceDOMText is always defined.
+    if (typeof window.findAndReplaceDOMText !== 'function') {
+        try {
+            const fsLocal = require('fs');
+            const findInNwFile = path.join(APP_ROOT, 'node_modules', 'findinnw', 'dist', 'find-in-nw.js');
+            if (fsLocal.existsSync(findInNwFile)) {
+                const src = fsLocal.readFileSync(findInNwFile, 'utf8');
+                const splitIdx = src.indexOf('const findInNw=');
+                if (splitIdx > 0) {
+                    const fakeModule = { exports: {} };
+                    new Function('module', 'exports', 'define', 'document', 'window', src.slice(0, splitIdx))(
+                        fakeModule, fakeModule.exports, undefined, document, window
+                    );
+                    if (typeof fakeModule.exports === 'function') {
+                        window.findAndReplaceDOMText = fakeModule.exports;
+                    }
+                }
+            }
+        } catch (err) {
+            console.warn('[nw-compat] Failed to expose window.findAndReplaceDOMText:', err);
+        }
+    }
     if (isChildWindow) {
         document.addEventListener('keydown', (evt) => {
             if ((evt.ctrlKey || evt.metaKey) && evt.keyCode === 87) {
