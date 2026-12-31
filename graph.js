@@ -366,7 +366,7 @@ async function setHistoricalCommit(hash){ // Called prior to DOM update
 
     let commit = nodeMap.get(hash);
     
-    localState.historyString =  opener.formatHistoryMessage( commit.date, commit.message, commit.messageBody)
+    localState.historyString = await opener.formatHistoryMessage( commit.date, commit.message, commit.messageBody)
 
     // Off-branch is NaN, set to -1 
     if ( isNaN( localState.historyNumber ) ){

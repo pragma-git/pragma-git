@@ -1,4 +1,24 @@
-// NW.js compatibility shim for Electron (nodeIntegration: true, contextIsolation: false)
+/**
+ * nw-compat.js - NW.js compatibility preload shim for Electron renderers
+ *
+ * Overview:
+ *   This preload script is injected into every BrowserWindow created by
+ *   `electron-main.js` (with `nodeIntegration: true`, `contextIsolation: false`).
+ *   Its goal is to let existing NW.js HTML/JS files run with minimal changes.
+ *
+ *   What this file mimics:
+ *     1. IPC serialization helpers (`safeCloneForIpc` / `restoreFromIpc`) that
+ *        preserve Maps, Sets, and named properties attached to Arrays.
+ *     2. Shared globals (`state`, `localState`, `arguments`, cached status) synced
+ *        through `electron-main.js` (`global.__pragmaShared`).
+ *     3. `nw.Window` wrapper (`wrapBrowserWindow`) translating BrowserWindow APIs,
+ *        close-event interception, and cross-window `win.window.*` calls.
+ *     4. `nw.Menu`, `nw.MenuItem`, `nw.Tray`, `nw.App`, `nw.Shell`, and `nw.Screen`.
+ *     5. `window.opener` proxy for child windows (local sync shims for `simpleGit`,
+ *        `gitProvider`, `showWindow`, etc., plus async IPC forwarding to `main_win`).
+ *     6. Node `Module._load` hook for `require('nw.gui')` and app-root-relative paths.
+ *     7. DOM shims for `<input type="file" nwdirectory>` and Ctrl/Cmd+W / Ctrl/Cmd+Q.
+ */
 const Module = require('module');
 const path = require('path');
 const { ipcRenderer } = require('electron');
@@ -16,6 +36,15 @@ const currentBw = remote.getCurrentWindow();
 const mainWinId = remote.getGlobal('__pragmaMainWinId');
 const isChildWindow = !!(currentBw && mainWinId && currentBw.id !== mainWinId);
 
+/**
+ * Deep-clones an object into a plain IPC-safe structure, skipping DOM nodes,
+ * functions, circular references, and Electron wrappers. Tags `Map`, `Set`,
+ * and Arrays with custom named properties (e.g. `localState = []` with
+ * `localState.stashMap`) so they are not lost during IPC transfer.
+ *
+ * Original NW.js: nw.Window.open('graph.html', opts); // shares JS objects directly
+ * Electron:       ipcRenderer.sendSync('nw-set-shared', { key: 'localState', value: safeCloneForIpc(global.localState) });
+ */
 function safeCloneForIpc(val, seen = new WeakSet()) {
     if (val === null || val === undefined) return val;
     const t = typeof val;
@@ -64,6 +93,13 @@ function safeCloneForIpc(val, seen = new WeakSet()) {
     return out;
 }
 
+/**
+ * Rebuilds `Map`, `Set`, and Arrays with named properties from tagged objects
+ * produced by `safeCloneForIpc()` or `electron-main.js`'s `packForIpc()`.
+ *
+ * Original NW.js: const map = opener.localState.stashMap; // already a live Map
+ * Electron:       global.localState = restoreFromIpc(ipcRenderer.sendSync('nw-get-shared', { key: 'localState' }));
+ */
 function restoreFromIpc(val) {
     if (val && typeof val === 'object') {
         if (val.__nwMap) {
@@ -116,7 +152,18 @@ if (isChildWindow) {
     }, 1500);
 }
 
-// Wrap an Electron BrowserWindow to look like an nw.Window
+/**
+ * Wraps an Electron `BrowserWindow` instance in an object matching the `nw.Window`
+ * API (position/size getters & setters, show/hide/close, devTools, `eval`, event
+ * listeners, and `win.window` cross-window proxy for remote calls).
+ *
+ * Note on `isSelf`: close interception (`win.on('close', ...)`) is only enabled
+ * when a window attaches a close listener to itself (`isSelf === true`), so
+ * listeners attached by `app.js` onto child windows do not block closing.
+ *
+ * Original NW.js: const win = nw.Window.get(); win.resizeTo(900, 600);
+ * Electron:       const win = wrapBrowserWindow(remote.getCurrentWindow(), true); win.resizeTo(900, 600);
+ */
 function wrapBrowserWindow(bw, isSelf = false) {
     if (!bw) return null;
     if (bw.__nwWrapper) return bw.__nwWrapper;
@@ -381,7 +428,13 @@ function wrapBrowserWindow(bw, isSelf = false) {
     return wrapper;
 }
 
-// MenuItem & Menu wrappers
+/**
+ * Wraps an NW.js-style menu item definition into an object backed by Electron
+ * `MenuItem` options, keeping `label`, `enabled`, and `checked` mutable.
+ *
+ * Original NW.js: const item = new nw.MenuItem({ label: 'Open', click: () => {} });
+ * Electron:       const item = new NwMenuItem({ label: 'Open', click: () => {} }); // exposed as nw.MenuItem
+ */
 class NwMenuItem {
     constructor(options = {}) {
         this._options = options;
@@ -408,6 +461,13 @@ class NwMenuItem {
     set checked(v) { this._electronOpts.checked = !!v; }
 }
 
+/**
+ * Wraps Electron's `Menu` to match `nw.Menu` (including `_items` array tracking,
+ * `append`/`insert`/`remove`/`removeAt`, `popup(x, y)`, and `createMacBuiltin()`).
+ *
+ * Original NW.js: const menu = new nw.Menu({ type: 'menubar' }); menu.createMacBuiltin('Pragma-git');
+ * Electron:       const menu = new NwMenu({ type: 'menubar' }); menu.createMacBuiltin('Pragma-git'); // exposed as nw.Menu
+ */
 class NwMenu {
     constructor(options = {}) {
         this._items = [];
@@ -491,6 +551,13 @@ class NwMenu {
     }
 }
 
+/**
+ * Wraps Electron's `Tray` to match `nw.Tray` (icon resolution against APP_ROOT,
+ * context menu setter, tooltip setter, event forwarding, and `remove()`).
+ *
+ * Original NW.js: const tray = new nw.Tray({ icon: 'images/iconx32.png' }); tray.menu = menu;
+ * Electron:       const tray = new NwTray({ icon: 'images/iconx32.png' }); tray.menu = menu; // exposed as nw.Tray
+ */
 class NwTray {
     constructor(options = {}) {
         const iconPath = options.icon ? path.resolve(APP_ROOT, options.icon) : path.resolve(APP_ROOT, 'images/iconx32.png');
@@ -509,6 +576,14 @@ class NwTray {
     remove() { this._tray.destroy(); }
 }
 
+/**
+ * Emulates the `nw` / `require('nw.gui')` namespace (`App`, `Shell`, `Screen`,
+ * `Menu`, `MenuItem`, `Tray`, and `Window`) by delegating to Electron and
+ * `@electron/remote` APIs.
+ *
+ * Original NW.js: const gui = require('nw.gui'); gui.Shell.openExternal(url);
+ * Electron:       nwCompat.Shell.openExternal(url); // returned by hooked require('nw.gui') and window.nw
+ */
 const nwCompat = {
     __dirname: APP_ROOT,
     App: {
@@ -609,6 +684,14 @@ global.nw = nwCompat;
 
 // Provide window.opener proxy for child windows so opener.simpleGit, opener.gitShowHistorical, etc. work
 if (!window.opener && isChildWindow) {
+    /**
+     * Creates a `simple-git` instance inside a child window using the same dev/OS
+     * gitconfig template and SSH URL handling that `app.js` uses in `main_win`,
+     * so `opener.simpleGit(pwd)` returns a real, usable `simple-git` object.
+     *
+     * Original NW.js: const git = opener.simpleGit(repoPath);
+     * Electron:       const git = createChildSimpleGit(repoPath); // returned by window.opener proxy
+     */
     const createChildSimpleGit = (pwd) => {
         const simpleGitDefault = require(path.join(APP_ROOT, 'lib/simpleGitWithRetry'));
         const os = require('os');
@@ -631,6 +714,16 @@ if (!window.opener && isChildWindow) {
         return simpleGitDefault(pwd, { config: ['include.path=' + cfgFile] });
     };
 
+    /**
+     * Emulates `window.opener` inside child windows. Provides synchronous local
+     * implementations for objects/helpers that cannot cross IPC (like `simpleGit`,
+     * `gitProvider`, `showWindow`, `getSensibleWindowSize`), mirrors cached status
+     * from Main, and forwards all other calls asynchronously to `main_win` via
+     * `ipcRenderer.invoke('nw-opener-call', ...)`.
+     *
+     * Original NW.js: await opener.saveSettings(); // direct call into main_win
+     * Electron:       window.opener.saveSettings(); // syncs state, then invokes IPC on main_win (returns Promise)
+     */
     window.opener = new Proxy({}, {
         get(_target, prop) {
             if (prop === 'simpleGit' || prop === 'simpleGitLog') {
@@ -717,6 +810,13 @@ if (!window.opener && isChildWindow) {
                 };
             }
             if (prop === 'then') return undefined;
+            /**
+             * Unpacks IPC-serialized return values from `nw-opener-call`, restoring custom
+             * named properties attached to Arrays (`__nwArrayProps`).
+             *
+             * Original NW.js: const rows = await opener.gitShowHistorical(...); // Array with extra props
+             * Electron:       ipcRenderer.invoke('nw-opener-call', ...).then(unpackFromIpc);
+             */
             const unpackFromIpc = (val) => {
                 if (val && typeof val === 'object') {
                     if (val.__nwArrayProps) {
@@ -758,6 +858,15 @@ if (!window.opener && isChildWindow) {
 // Hook require('nw.gui') and root-relative requires (NW.js puts APP_ROOT on module search path)
 const fs = require('fs');
 const originalLoad = Module._load;
+/**
+ * Hooks Node's `Module._load` to:
+ *   1. Intercept `require('nw.gui')` and return `nwCompat`.
+ *   2. Fall back to `APP_ROOT` for bare module paths (since NW.js puts the app
+ *      root directory on the module search path, whereas Electron does not).
+ *
+ * Original NW.js: const gui = require('nw.gui'); const s = require('lib/simpleGitWithRetry');
+ * Electron:       Module._load returns nwCompat / APP_ROOT/lib/simpleGitWithRetry seamlessly
+ */
 Module._load = function (request, parent, isMain) {
     if (request === 'nw.gui') {
         return nwCompat;
@@ -781,7 +890,15 @@ Module._load = function (request, parent, isMain) {
     }
 };
 
-// Trick <input type="file" nwdirectory> folder pickers and Ctrl/Cmd+W / Ctrl/Cmd+Q shortcuts
+/**
+ * Emulates NW.js-specific DOM behaviors after the document loads:
+ *   - Ctrl/Cmd+W closes child windows; Ctrl/Cmd+Q is blocked inside child windows.
+ *   - `<input type="file" nwdirectory>` opens Electron's native folder picker and
+ *     defines `value` / `files` getters before dispatching a `change` event.
+ *
+ * Original NW.js: <input type="file" nwdirectory onchange="handleFolder(this.value)">
+ * Electron:       Click intercepted -> remote.dialog.showOpenDialogSync({ properties: ['openDirectory'] })
+ */
 window.addEventListener('DOMContentLoaded', () => {
     if (isChildWindow) {
         document.addEventListener('keydown', (evt) => {

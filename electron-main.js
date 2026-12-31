@@ -1,3 +1,21 @@
+/**
+ * electron-main.js - Electron Main process entrypoint and IPC hub for Pragma-git
+ *
+ * Overview:
+ *   NW.js runs the whole app inside one shared process where every window can
+ *   directly call functions and read globals from every other window. Electron
+ *   instead separates one Main process (Node.js + OS integration) from isolated
+ *   Renderer processes (one per BrowserWindow).
+ *
+ *   This file acts as the Main process coordinator:
+ *     - Initializes @electron/remote and a shared state store (global.__pragmaShared).
+ *     - Creates BrowserWindows configured to run existing NW.js renderer code
+ *       with nw-compat.js injected as a preload script.
+ *     - Handles synchronous and asynchronous IPC messages from nw-compat.js for
+ *       window creation, close-event interception, shared state snapshots, and
+ *       forwarding child window `opener.*` calls to `main_win`.
+ *     - Manages the app lifecycle (ready, window-all-closed, activate).
+ */
 const { app, BrowserWindow, ipcMain, screen, Menu, MenuItem, Tray, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -17,6 +35,13 @@ global.__pragmaShared = {
 // Track open BrowserWindows by id and webContents.id
 const windowRegistry = new Map();
 
+/**
+ * Reads the `window` block from package.json so Electron opens `app.html` with
+ * the same dimensions, frame, and icon settings originally defined for NW.js.
+ *
+ * Original NW.js: NW.js automatically reads `package.json -> "window"` at launch.
+ * Electron:       const pkgWin = readPackageWindowConfig(); // passed to BrowserWindow
+ */
 function readPackageWindowConfig() {
     try {
         const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
@@ -26,6 +51,15 @@ function readPackageWindowConfig() {
     }
 }
 
+/**
+ * Creates a BrowserWindow configured to run existing NW.js HTML/JS pages with
+ * Node.js integration enabled and `nw-compat.js` injected as a preload script.
+ * Also tracks the window in `windowRegistry`, intercepts close events for
+ * NW.js-style listeners, and preserves `#hash` fragments on local file URLs.
+ *
+ * Original NW.js: nw.Window.open('listChanged.html#/new_page', { width: 800, height: 600 }, cb)
+ * Electron:       createNwCompatibleWindow('listChanged.html#/new_page', { width: 800, height: 600 })
+ */
 function createNwCompatibleWindow(targetUrl, options = {}) {
     const winOpts = {
         width: options.width || 800,
@@ -111,6 +145,13 @@ function createNwCompatibleWindow(targetUrl, options = {}) {
     return win;
 }
 
+/**
+ * Synchronously opens a new child BrowserWindow from a renderer's `nw.Window.open()`
+ * call and returns its Electron window/webContents IDs immediately.
+ *
+ * Original NW.js: const win = nw.Window.open('settings.html', opts);
+ * Electron:       const { id } = ipcRenderer.sendSync('nw-window-open', { url: 'settings.html', options: opts });
+ */
 ipcMain.on('nw-window-open', (event, { url, options }) => {
     const win = createNwCompatibleWindow(url, options || {});
     event.returnValue = {
@@ -119,6 +160,14 @@ ipcMain.on('nw-window-open', (event, { url, options }) => {
     };
 });
 
+/**
+ * Flags whether a BrowserWindow has registered its own `win.on('close', ...)`
+ * listener so Main knows whether to intercept the close event and ask the
+ * renderer before destroying the window.
+ *
+ * Original NW.js: win.on('close', function() { this.hide(); });
+ * Electron:       ipcRenderer.sendSync('nw-set-has-close-listener', { windowId: bw.id, hasListener: true });
+ */
 ipcMain.on('nw-set-has-close-listener', (event, { windowId, hasListener }) => {
     const win = BrowserWindow.fromId(windowId);
     if (win) {
@@ -127,6 +176,12 @@ ipcMain.on('nw-set-has-close-listener', (event, { windowId, hasListener }) => {
     event.returnValue = true;
 });
 
+/**
+ * Bypasses close-listener interception and immediately closes the window.
+ *
+ * Original NW.js: win.close(true);
+ * Electron:       ipcRenderer.sendSync('nw-force-close', { windowId: bw.id });
+ */
 ipcMain.on('nw-force-close', (event, { windowId }) => {
     const win = BrowserWindow.fromId(windowId);
     if (win && !win.isDestroyed()) {
@@ -136,15 +191,36 @@ ipcMain.on('nw-force-close', (event, { windowId }) => {
     event.returnValue = true;
 });
 
+/**
+ * Stores a serialized snapshot value in Main's `global.__pragmaShared` store so
+ * other renderer processes can read it synchronously.
+ *
+ * Original NW.js: global.state = state; // directly visible to all windows
+ * Electron:       ipcRenderer.sendSync('nw-set-shared', { key: 'state', value: safeCloneForIpc(global.state) });
+ */
 ipcMain.on('nw-set-shared', (event, { key, value }) => {
     global.__pragmaShared[key] = value;
     event.returnValue = true;
 });
 
+/**
+ * Reads a serialized snapshot value synchronously from Main's `global.__pragmaShared`
+ * store (used on child window startup and for cached status reads).
+ *
+ * Original NW.js: const st = opener.state;
+ * Electron:       const st = restoreFromIpc(ipcRenderer.sendSync('nw-get-shared', { key: 'state' }));
+ */
 ipcMain.on('nw-get-shared', (event, { key }) => {
     event.returnValue = global.__pragmaShared[key];
 });
 
+/**
+ * Pushes a child window's modified `global.state` back into `main_win`'s live
+ * `window.state` object (used before `updateWithNewSettings()` / `saveSettings()`).
+ *
+ * Original NW.js: state.repos[0].alias = 'foo'; opener.saveSettings(); // same object
+ * Electron:       await ipcRenderer.invoke('nw-apply-state', safeCloneForIpc(global.state));
+ */
 ipcMain.handle('nw-apply-state', async (_event, incomingState) => {
     const mainWin = windowRegistry.get('main_win');
     if (!mainWin || mainWin.isDestroyed() || !mainWin.webContents || !incomingState) return false;
@@ -166,6 +242,14 @@ ipcMain.handle('nw-apply-state', async (_event, incomingState) => {
     }
 });
 
+/**
+ * Executes a function (or reads a property) on `main_win` on behalf of a child
+ * window's `window.opener` proxy. Packs Arrays with named properties so they
+ * survive IPC JSON serialization, and handles the special `__nwReloadMain` signal.
+ *
+ * Original NW.js: const creds = await opener.getCredential(url);
+ * Electron:       const creds = await ipcRenderer.invoke('nw-opener-call', { method: 'getCredential', args: [url] });
+ */
 ipcMain.handle('nw-opener-call', async (_event, { method, args }) => {
     const mainWin = windowRegistry.get('main_win');
     if (!mainWin || mainWin.isDestroyed() || !mainWin.webContents) return undefined;
