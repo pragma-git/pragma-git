@@ -136,18 +136,122 @@
         }
         
         .rightInsert{
-            max-height: -webkit-fill-available;
-            overflow-y: auto;
-            overflow-x: hidden;
+            padding: 0;
+            overflow: hidden;
         }
          
                
         .rightInsert {
             right: 15px;
-            margin-top: 100px;
+            top: 100px;
             margin-bottom: 20px;
             z-index: 20;
             position: fixed;
+            transition: opacity 0.15s ease;
+        }
+
+        .rightInsert:hover,
+        .rightInsert.dragging {
+            opacity: 0.95;
+        }
+
+        .rightInsert.collapsed {
+            width: auto !important;
+            min-width: 0;
+            max-height: none;
+            overflow: hidden;
+            padding: 0;
+        }
+
+        .rightInsertHeader {
+            float: none;
+            height: auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            cursor: grab;
+            user-select: none;
+            padding: 7px 10px;
+            background-color: var(--graph-panel-header-background);
+            color: var(--text);
+            border-bottom: 1px dotted var(--border-color);
+            font-weight: bold;
+            font-size: 12px;
+        }
+
+        .rightInsertHeader:active {
+            cursor: grabbing;
+        }
+
+        .rightInsert.collapsed .rightInsertHeader {
+            border-bottom: none;
+        }
+
+        .rightInsertDragGrip {
+            opacity: 0.7;
+            letter-spacing: -1px;
+            font-size: 13px;
+        }
+
+        .rightInsertTitle {
+            flex: 1;
+        }
+
+        .rightInsertToggleBtn {
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 3px;
+            color: var(--text);
+            cursor: pointer;
+            font-size: 15px;
+            line-height: 1;
+            padding: 2px 6px;
+            font-weight: bold;
+        }
+
+        .rightInsertToggleBtn:hover {
+            border-color: var(--border-color);
+        }
+
+        #rightInsertBody {
+            float: none;
+            height: auto;
+            box-sizing: border-box;
+            padding: 10px;
+            max-height: calc(100vh - 155px);
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .rightInsert.collapsed #rightInsertBody,
+        .rightInsert.collapsed #rightInsertResizeHandle {
+            display: none;
+        }
+
+        .rightInsertResizeHandle {
+            float: none;
+            height: 8px;
+            cursor: ns-resize;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-top: 1px dotted var(--border-color);
+            background-color: var(--graph-panel-header-background);
+            user-select: none;
+        }
+
+        .rightInsertResizeHandle::after {
+            content: '';
+            width: 28px;
+            height: 2px;
+            border-radius: 1px;
+            background-color: var(--border-color);
+            opacity: 0.45;
+        }
+
+        .rightInsertResizeHandle:hover::after {
+            opacity: 0.85;
         }     
         
         
@@ -446,34 +550,44 @@
 
         <div id="rightInsert" class="rightInsert">
 
-            <input id="showDate" name="showDate" type="checkbox" onchange="state.graph.showdate = !state.graph.showdate; toggleDate(state.graph.showdate);"> 
-            <label for="showDate" style="position: relative;" >Dates</label>
-            &nbsp;
-            
-            <input id="showAll" name="showAll" type="checkbox" onchange="state.graph.showall = !state.graph.showall; injectIntoJs(document);"> 
-            <label for="showAll" style="position: relative;" >Show All</label>
-            <br>
-            <br>
-            
-            <div id=hiddenBranchesDiv>
-            <input id="showHidden" name="showHidden" type="checkbox" onchange="state.graph.showHiddenBranches = !state.graph.showHiddenBranches; injectIntoJs(document);"> 
-            <label for="showHidden" style="position: relative;" >Color Hidden Branches</label>
-            <br>
-            <br>
+            <div id="rightInsertHeader" class="rightInsertHeader" title="Drag to move (double-click to reset)">
+                <span class="rightInsertDragGrip">&#8942;&#8942;</span>
+                <span class="rightInsertTitle">View &amp; Branches</span>
+                <button id="rightInsertToggleBtn" class="rightInsertToggleBtn" type="button" title="Collapse / Expand" onclick="toggleRightInsertCollapse(event)">&#8722;</button>
             </div>
 
-            <div id="rightAlignTextDiv" style="float: none; height: auto;">
-            <input id="rightAlignText" name="rightAlignText" type="checkbox" onchange="allowAutoDisableRightAlign = false; if (state.repos[state.repoNumber]) { state.repos[state.repoNumber].rightAlignGraphText = this.checked; opener.saveSettings(); } injectIntoJs(document);">
-            <label for="rightAlignText" style="position: relative;">Right-align text</label>
-            <br>
-            <br>
+            <div id="rightInsertBody">
+                <input id="showDate" name="showDate" type="checkbox" onchange="state.graph.showdate = !state.graph.showdate; toggleDate(state.graph.showdate);"> 
+                <label for="showDate" style="position: relative;" >Dates</label>
+                &nbsp;
+                
+                <input id="showAll" name="showAll" type="checkbox" onchange="state.graph.showall = !state.graph.showall; injectIntoJs(document);"> 
+                <label for="showAll" style="position: relative;" >Show All</label>
+                <br>
+                <br>
+                
+                <div id=hiddenBranchesDiv>
+                <input id="showHidden" name="showHidden" type="checkbox" onchange="state.graph.showHiddenBranches = !state.graph.showHiddenBranches; injectIntoJs(document);"> 
+                <label for="showHidden" style="position: relative;" >Color Hidden Branches</label>
+                <br>
+                <br>
+                </div>
+
+                <div id="rightAlignTextDiv" style="float: none; height: auto;">
+                <input id="rightAlignText" name="rightAlignText" type="checkbox" onchange="allowAutoDisableRightAlign = false; if (state.repos[state.repoNumber]) { state.repos[state.repoNumber].rightAlignGraphText = this.checked; opener.saveSettings(); } injectIntoJs(document);">
+                <label for="rightAlignText" style="position: relative;">Right-align text</label>
+                <br>
+                <br>
+                </div>
+                
+                <div class="rightDivider"></div>
+                
+                <!-- Empty color header, fill in with injectIntoJs in graph.js -->  
+                <div id="colorHeader"> 
+                </div>
             </div>
-            
-            <div class="rightDivider"></div>
-            
-            <!-- Empty color header, fill in with injectIntoJs in graph.js -->  
-            <div id="colorHeader"> 
-            </div>
+
+            <div id="rightInsertResizeHandle" class="rightInsertResizeHandle" title="Drag to resize height (double-click to reset)"></div>
 
         </div>  
         

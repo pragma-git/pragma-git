@@ -23,6 +23,7 @@
     --border-color: var(--text);
     --stash-icon-filter: invert( 80% ); 
     --stash-text-background: #CCCCCC;
+    --graph-panel-header-background: #E2E2E2;
     
     /* Settings */
     --green-text: green;
@@ -92,6 +93,7 @@
     --border-color: var(--text);
     --stash-icon-filter: invert( 20% ); 
     --stash-text-background: #666666;
+    --graph-panel-header-background: #363533;
     
     /* Settings */
     --input-background: #505050;      /* in html windows (slightly less dark grey) */

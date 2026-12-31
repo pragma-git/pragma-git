@@ -103,6 +103,7 @@
 // Start
 async function injectIntoJs(document){
     win = gui.Window.get();
+    initRightInsertPanel();
         
     //
     // Init
@@ -1318,7 +1319,9 @@ async function drawGraph( document, splitted, branchHistory, history){
                 const zoomboxEl = document.getElementById('zoombox');
                 const graphContentEl = document.getElementById('graphContent');
                 if (rightInsertEl && mySvgEl && graphContentEl && typeof rightInsertEl.getBoundingClientRect === 'function' && typeof mySvgEl.getBoundingClientRect === 'function') {
+                    const isPanelCollapsed = rightInsertEl.classList && rightInsertEl.classList.contains('collapsed');
                     const rightInsertRect = rightInsertEl.getBoundingClientRect();
+                    const isPanelOnRightSide = typeof window === 'undefined' || rightInsertRect.left > window.innerWidth * 0.4;
                     const svgRect = mySvgEl.getBoundingClientRect();
                     const zoomVal = (zoomboxEl && parseFloat(zoomboxEl.style.zoom)) || 1;
                     const rightAlignedMargin = LEFT_OFFSET + (maxGraphLane + 1) * COL_WIDTH;
@@ -1326,7 +1329,7 @@ async function drawGraph( document, splitted, branchHistory, history){
 
                     let rowsBehindCount = 0;
                     let movableRowsCount = 0;
-                    if (typeof graphContentEl.querySelectorAll === 'function') {
+                    if (!isPanelCollapsed && isPanelOnRightSide && typeof graphContentEl.querySelectorAll === 'function') {
                         const textEls = graphContentEl.querySelectorAll('.text');
                         for (let k = 0; k < textEls.length && k < flowMargins.length; k++) {
                             if (flowMargins[k] < rightAlignedMargin) {
@@ -1341,8 +1344,8 @@ async function drawGraph( document, splitted, branchHistory, history){
                         }
                     }
 
-                    const tooClose = rightInsertRect.width > 0 && rightInsertRect.left > 0 && textStartViewportX >= rightInsertRect.left - 120;
-                    const tooManyBehind = rightInsertRect.width > 0 && rightInsertRect.left > 0 && movableRowsCount > 0 && (rowsBehindCount >= 3 || (rowsBehindCount / movableRowsCount) >= 0.2);
+                    const tooClose = !isPanelCollapsed && isPanelOnRightSide && rightInsertRect.width > 0 && rightInsertRect.left > 0 && textStartViewportX >= rightInsertRect.left - 120;
+                    const tooManyBehind = !isPanelCollapsed && isPanelOnRightSide && rightInsertRect.width > 0 && rightInsertRect.left > 0 && movableRowsCount > 0 && (rowsBehindCount >= 3 || (rowsBehindCount / movableRowsCount) >= 0.2);
                     if (tooClose || tooManyBehind) {
                         if (currentRepo) {
                             currentRepo.rightAlignGraphText = false;
@@ -2413,9 +2416,16 @@ function drawBranchColorHeader( branchNames){
     // Set HTML
     document.getElementById('colorHeader').innerHTML = html;
 
-    // Set width of Branch Color Header box
-    if ( document.getElementById('colorHeader').style.width < document.getElementById(idToLongestBranchName).offsetWidth){ 
-        document.getElementById('rightInsert').style.width = document.getElementById(idToLongestBranchName).offsetWidth + 20;
+    // Set width of Branch Color Header box (skip while collapsed so offsetWidth isn't 0)
+    const rightInsertEl = document.getElementById('rightInsert');
+    const longestEl = document.getElementById(idToLongestBranchName);
+    if (rightInsertEl && longestEl && !(rightInsertEl.classList && rightInsertEl.classList.contains('collapsed'))) {
+        if (document.getElementById('colorHeader').style.width < longestEl.offsetWidth) {
+            rightInsertEl.style.width = longestEl.offsetWidth + 20;
+        }
+    }
+    if (typeof clampRightInsertToViewport === 'function') {
+        clampRightInsertToViewport();
     }
     
     
@@ -2591,4 +2601,224 @@ async function loopSelectedRange( myFunction){
         console.log(`Execution time: ${end - start} ms`);
 
     };
+
+var rightInsertInitialized = false;
+
+/**
+ * Clamp the floating branch/color panel inside the visible graph viewport.
+ */
+function clampRightInsertToViewport() {
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const panel = document.getElementById('rightInsert');
+    if (!panel || !panel.style.left || panel.style.left === 'auto') return;
+
+    const zoom = parseFloat(document.body && document.body.style && document.body.style.zoom) || 1;
+    const rect = panel.getBoundingClientRect();
+    const minLeft = 8;
+    const minTop = 64;
+    const maxLeft = Math.max(minLeft, (window.innerWidth - rect.width - 8) / zoom);
+    const maxTop = Math.max(minTop, (window.innerHeight - rect.height - 8) / zoom);
+
+    const curLeft = parseFloat(panel.style.left);
+    const curTop = parseFloat(panel.style.top);
+    if (!isNaN(curLeft)) {
+        panel.style.left = Math.min(Math.max(curLeft, minLeft), maxLeft) + 'px';
+    }
+    if (!isNaN(curTop)) {
+        panel.style.top = Math.min(Math.max(curTop, minTop), maxTop) + 'px';
+    }
+}
+
+/**
+ * Reset the floating branch/color panel back to its default right-docked position.
+ */
+function resetRightInsertPosition() {
+    const panel = document.getElementById('rightInsert');
+    if (!panel) return;
+    panel.style.left = '';
+    panel.style.top = '';
+    panel.style.right = '';
+    if (state && state.graph) {
+        delete state.graph.colorPanelPos;
+        if (typeof opener !== 'undefined' && opener && typeof opener.saveSettings === 'function') {
+            opener.saveSettings();
+        }
+    }
+}
+
+/**
+ * Toggle collapsed/expanded state of the floating branch/color panel.
+ */
+function toggleRightInsertCollapse(evt) {
+    if (evt) evt.stopPropagation();
+    const panel = document.getElementById('rightInsert');
+    const btn = document.getElementById('rightInsertToggleBtn');
+    if (!panel) return;
+
+    const collapsed = panel.classList.toggle('collapsed');
+    if (btn) {
+        btn.innerHTML = collapsed ? '&#43;' : '&#8722;';
+        btn.title = collapsed ? 'Expand' : 'Collapse';
+    }
+    if (state && state.graph) {
+        state.graph.colorPanelCollapsed = collapsed;
+        if (typeof opener !== 'undefined' && opener && typeof opener.saveSettings === 'function') {
+            opener.saveSettings();
+        }
+    }
+    if (typeof clampRightInsertToViewport === 'function') {
+        clampRightInsertToViewport();
+    }
+}
+
+/**
+ * Initialize drag-to-move, double-click reset, and persisted state for #rightInsert.
+ */
+function initRightInsertPanel() {
+    if (rightInsertInitialized || typeof document === 'undefined') return;
+    const panel = document.getElementById('rightInsert');
+    const header = document.getElementById('rightInsertHeader');
+    const body = document.getElementById('rightInsertBody');
+    const resizeHandle = document.getElementById('rightInsertResizeHandle');
+    const btn = document.getElementById('rightInsertToggleBtn');
+    if (!panel || !header) return;
+    rightInsertInitialized = true;
+
+    if (body && state && state.graph && typeof state.graph.colorPanelHeight === 'number') {
+        body.style.maxHeight = 'none';
+        body.style.height = state.graph.colorPanelHeight + 'px';
+    }
+
+    if (state && state.graph && state.graph.colorPanelCollapsed) {
+        panel.classList.add('collapsed');
+        if (btn) {
+            btn.innerHTML = '&#43;';
+            btn.title = 'Expand';
+        }
+    }
+
+    if (state && state.graph && state.graph.colorPanelPos) {
+        const pos = state.graph.colorPanelPos;
+        if (typeof pos.left === 'number' && typeof pos.top === 'number') {
+            panel.style.right = 'auto';
+            panel.style.left = pos.left + 'px';
+            panel.style.top = pos.top + 'px';
+            if (typeof clampRightInsertToViewport === 'function') {
+                clampRightInsertToViewport();
+            }
+        }
+    }
+
+    let isDragging = false;
+    let isResizing = false;
+    let startX = 0;
+    let startY = 0;
+    let startLeft = 0;
+    let startTop = 0;
+    let startBodyHeight = 0;
+
+    header.addEventListener('mousedown', (evt) => {
+        if (evt.button !== 0 || (btn && (evt.target === btn || btn.contains(evt.target)))) {
+            return;
+        }
+        evt.preventDefault();
+        const zoom = parseFloat(document.body && document.body.style && document.body.style.zoom) || 1;
+        const rect = panel.getBoundingClientRect();
+        startLeft = rect.left / zoom;
+        startTop = rect.top / zoom;
+        startX = evt.clientX / zoom;
+        startY = evt.clientY / zoom;
+
+        panel.style.right = 'auto';
+        panel.style.left = startLeft + 'px';
+        panel.style.top = startTop + 'px';
+        panel.classList.add('dragging');
+        isDragging = true;
+    });
+
+    header.addEventListener('dblclick', (evt) => {
+        if (btn && (evt.target === btn || btn.contains(evt.target))) {
+            return;
+        }
+        resetRightInsertPosition();
+    });
+
+    if (resizeHandle && body) {
+        resizeHandle.addEventListener('mousedown', (evt) => {
+            if (evt.button !== 0) return;
+            evt.preventDefault();
+            const zoom = parseFloat(document.body && document.body.style && document.body.style.zoom) || 1;
+            startY = evt.clientY / zoom;
+            startBodyHeight = body.getBoundingClientRect().height / zoom;
+            body.style.maxHeight = 'none';
+            body.style.height = startBodyHeight + 'px';
+            panel.classList.add('dragging');
+            isResizing = true;
+        });
+
+        resizeHandle.addEventListener('dblclick', () => {
+            body.style.height = '';
+            body.style.maxHeight = '';
+            if (state && state.graph) {
+                delete state.graph.colorPanelHeight;
+                if (typeof opener !== 'undefined' && opener && typeof opener.saveSettings === 'function') {
+                    opener.saveSettings();
+                }
+            }
+            clampRightInsertToViewport();
+        });
+    }
+
+    window.addEventListener('mousemove', (evt) => {
+        if (isDragging) {
+            const zoom = parseFloat(document.body && document.body.style && document.body.style.zoom) || 1;
+            const dx = (evt.clientX / zoom) - startX;
+            const dy = (evt.clientY / zoom) - startY;
+            const rect = panel.getBoundingClientRect();
+            const minLeft = 8;
+            const minTop = 64;
+            const maxLeft = Math.max(minLeft, (window.innerWidth - rect.width - 8) / zoom);
+            const maxTop = Math.max(minTop, (window.innerHeight - rect.height - 8) / zoom);
+
+            panel.style.left = Math.min(Math.max(startLeft + dx, minLeft), maxLeft) + 'px';
+            panel.style.top = Math.min(Math.max(startTop + dy, minTop), maxTop) + 'px';
+        } else if (isResizing && body) {
+            const zoom = parseFloat(document.body && document.body.style && document.body.style.zoom) || 1;
+            const dy = (evt.clientY / zoom) - startY;
+            const panelTop = panel.getBoundingClientRect().top / zoom;
+            const headerH = header.getBoundingClientRect().height / zoom;
+            const handleH = resizeHandle ? (resizeHandle.getBoundingClientRect().height / zoom) : 0;
+            const maxBodyHeight = Math.max(60, (window.innerHeight / zoom) - panelTop - headerH - handleH - 10);
+            const newHeight = Math.min(Math.max(startBodyHeight + dy, 60), maxBodyHeight);
+            body.style.height = newHeight + 'px';
+        }
+    });
+
+    window.addEventListener('mouseup', () => {
+        if (isDragging) {
+            isDragging = false;
+            panel.classList.remove('dragging');
+            if (state && state.graph) {
+                state.graph.colorPanelPos = {
+                    left: parseFloat(panel.style.left),
+                    top: parseFloat(panel.style.top)
+                };
+                if (typeof opener !== 'undefined' && opener && typeof opener.saveSettings === 'function') {
+                    opener.saveSettings();
+                }
+            }
+        } else if (isResizing && body) {
+            isResizing = false;
+            panel.classList.remove('dragging');
+            if (state && state.graph) {
+                state.graph.colorPanelHeight = parseFloat(body.style.height);
+                if (typeof opener !== 'undefined' && opener && typeof opener.saveSettings === 'function') {
+                    opener.saveSettings();
+                }
+            }
+        }
+    });
+
+    window.addEventListener('resize', clampRightInsertToViewport);
+}
 
