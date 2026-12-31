@@ -3,7 +3,7 @@
   "nwVersion": "0.100.1",
   "name": "Pragma-git",
   "description": "The pragmatic git client",
-  "main": "electron-main.js",
+  "main": "main.js",
   "author": "Jan Axelsson",
   "license": "MIT",
   "chromium-args": "--disable-gpu --disable-background-networking --disable-component-update --disable-sync --metrics-recording-only --no-pings",
