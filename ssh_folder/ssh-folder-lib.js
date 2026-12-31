@@ -81,6 +81,60 @@ async function fs_existsSync( folder_or_sshUrl, sshKey = '') {               // 
   }
 }
 
+// Both SSH and LOCAL: returns true if folder is a Git repository (standard .git/HEAD dir OR worktree .git file)
+async function fs_isGitRepo(folder_or_sshUrl, sshKey = '') {
+    if (!folder_or_sshUrl) return false;
+    const base = String(folder_or_sshUrl).replace(/\/+$/, '');
+
+    // Fast path: standard repository (.git/HEAD inside a directory)
+    if (await fs_existsSync(`${base}/.git/HEAD`, sshKey)) {
+        return true;
+    }
+
+    if (base.startsWith('ssh:')) {
+        // Do not perform a secondary SSH probe if connection/auth already failed
+        const reason = fs_existsSync.lastReason || '';
+        if (reason === 'no network' || reason === 'key rejected' || reason === 'key not accepted' || reason === 'too many tries') {
+            return false;
+        }
+        try {
+            const pool = _getPragmaSshPool();
+            const parsed = parseSshUrl(base);
+            if (!parsed || !parsed.folder) return false;
+            const repoPath = parsed.folder.replace(/\/+$/, '');
+            const qRepo = `'${repoPath.replace(/'/g, "'\\''")}'`;
+            const cmd = `gitfile=${qRepo}'/.git'; if [ -f "$gitfile" ]; then gdir=$(sed -n 's/^gitdir:[[:space:]]*//p' "$gitfile" | head -n 1 | tr -d '\\r'); case "$gdir" in /*) ;; '') exit 1 ;; *) gdir=${qRepo}"/$gdir" ;; esac; [ -e "$gdir/HEAD" ]; else exit 1; fi`;
+            const res = await pool.execCommand(base, cmd, { sshKey, timeoutMs: 8000 });
+            if (res && res.exitCode === 0) {
+                fs_existsSync.lastError = null;
+                fs_existsSync.lastReason = '';
+                return true;
+            }
+        } catch (err) {
+            console.warn('Error in fs_isGitRepo (SSH):', err);
+        }
+        return false;
+    }
+
+    // Local worktree fallback: .git is a file containing "gitdir: <path>"
+    try {
+        const fsMod = require('fs');
+        const pathMod = require('path');
+        const gitEntry = pathMod.join(base, '.git');
+        if (fsMod.existsSync(gitEntry) && fsMod.statSync(gitEntry).isFile()) {
+            const content = fsMod.readFileSync(gitEntry, 'utf8');
+            const match = content.match(/^gitdir:\s*(.+)$/m);
+            if (match && match[1]) {
+                const gitDir = pathMod.resolve(base, match[1].trim());
+                return fsMod.existsSync(pathMod.join(gitDir, 'HEAD'));
+            }
+        }
+    } catch (err) {
+        console.warn('Error in fs_isGitRepo:', err);
+    }
+    return false;
+}
+
 async function fs_mkdir( folder_or_sshUrl, sshKey = '') {                    // mkdir -p -- works on both local and over ssh
     try {    
         if ( folder_or_sshUrl && folder_or_sshUrl.startsWith('ssh:') ){  
@@ -1325,6 +1379,7 @@ function getAndCreateWinTempFolder() {                          // Returns windo
 // Export for Node.js environments / automated tests
 if (typeof module !== 'undefined' && module.exports) {
     module.exports.fs_existsSync = fs_existsSync;
+    module.exports.fs_isGitRepo = fs_isGitRepo;
     module.exports.fs_mkdir = fs_mkdir;
     module.exports.fs_getFileSizes = fs_getFileSizes;
     module.exports.sshGet = sshGet;
