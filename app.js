@@ -696,8 +696,8 @@ async function _callback( name, event){
       }
       case 'clicked-branch': {
             
-        // Update remote info immediately
-        await gitFetch();  
+        // Update remote info in the background so the branch menu opens immediately
+        gitFetch();  
 
         await branchClicked(true, event); // 'menu' or 'cycle'
         await updateChangedListWindow();
@@ -2282,6 +2282,9 @@ async function _callback( name, event){
         return recent.slice(0, maxCount).map(item => item.index);
     }
 
+    // Cache resolved provider icon paths by remote URL so opening the repo menu does not repeat async lookups
+    const repoProviderIconCache = new Map();
+
     // title-bar
     async function repoClicked( type){
         
@@ -2316,44 +2319,59 @@ async function _callback( name, event){
                     localState.activeGroupView = undefined;
                 }
 
-                // Helper to build a MenuItem for a given repo index
-                async function buildRepoMenuItem(i, groupContext) {
-                    if (!state.repos || !state.repos[i] || !state.repos[i].localFolder) return null;
+                // Cache per-repo metadata for this menu open so fs.existsSync, provider icons,
+                // and label formatting run at most once per repo even when listed in multiple submenus.
+                const repoMetaCache = new Map();
 
-                    let localFolder = state.repos[i].localFolder;
-                    if (typeof localFolder !== 'string' || localFolder.trim().length === 0) return null;
+                async function getRepoMenuMeta(i) {
+                    if (repoMetaCache.has(i)) return repoMetaCache.get(i);
 
-                    // Handle 1) existing local folder , or 2) existing ssh
-                    if ( !( ( fs.existsSync( localFolder ) ) || ( localFolder.startsWith('ssh:') ) ) ) {
+                    if (!state.repos || !state.repos[i] || !state.repos[i].localFolder) {
+                        repoMetaCache.set(i, null);
                         return null;
                     }
 
-                    let myEvent = [];
-                    myEvent.selectedRepo = getRepoDisplayName(state.repos[i]);
-                    myEvent.selectedRepoNumber = i;
-                    myEvent.currentRepo = currentRepo;
-                    myEvent.groupContext = groupContext;
-
-                    // Add 'ssh' indicator
-                    if ( localFolder.startsWith('ssh:') ) {
-                        myEvent.selectedRepo = `[ssh] - ${myEvent.selectedRepo}`;
+                    let localFolder = state.repos[i].localFolder;
+                    if (typeof localFolder !== 'string' || localFolder.trim().length === 0) {
+                        repoMetaCache.set(i, null);
+                        return null;
                     }
 
-                    // Get provider-icons
-                    let iconPath = CWD_INIT + '/apis_github_and_others/git-provider-icons/Blank.png';
+                    let isSsh = localFolder.startsWith('ssh:');
+                    let localExists = isSsh ? true : fs.existsSync(localFolder);
+
+                    // Handle 1) existing local folder , or 2) existing ssh
+                    if ( !( localExists || isSsh ) ) {
+                        repoMetaCache.set(i, null);
+                        return null;
+                    }
+
+                    let selectedRepo = getRepoDisplayName(state.repos[i]);
+                    if ( isSsh ) {
+                        selectedRepo = `[ssh] - ${selectedRepo}`;
+                    }
+
+                    // Get provider-icons (cached by remote URL)
+                    let defaultIconPath = CWD_INIT + '/apis_github_and_others/git-provider-icons/Blank.png';
+                    let iconPath = defaultIconPath;
                     try {
                         let remoteUrl = state.repos[i].remoteURL;
                         if (remoteUrl && typeof remoteUrl === 'string' && remoteUrl.includes('://')) {
-                            let provider = await gitProvider( remoteUrl, false); // Run static (second argument = false) to get icon quicker
-                            iconPath = CWD_INIT + pathsep + await provider.getValue('icon', 'darkmode');
+                            if (repoProviderIconCache.has(remoteUrl)) {
+                                iconPath = repoProviderIconCache.get(remoteUrl);
+                            } else {
+                                let provider = await gitProvider( remoteUrl, false); // Run static (second argument = false) to get icon quicker
+                                iconPath = CWD_INIT + pathsep + await provider.getValue('icon', 'darkmode');
+                                repoProviderIconCache.set(remoteUrl, iconPath);
+                            }
                         }
                     } catch(err) {
                         console.warn(err);
                     }
 
-                    let isFolderExisting = localFolder.startsWith('ssh:')
+                    let isFolderExisting = isSsh
                         ? ((cachedLocalStatus && cachedLocalStatus.exists && cachedLocalStatus.exists[i] !== undefined) ? cachedLocalStatus.exists[i] : true)
-                        : fs.existsSync(localFolder);
+                        : localExists;
 
                     let isRepoStatus = (cachedLocalStatus && cachedLocalStatus.isRepo && cachedLocalStatus.isRepo[i] !== undefined)
                         ? cachedLocalStatus.isRepo[i]
@@ -2377,10 +2395,9 @@ async function _callback( name, event){
                     }
 
                     let isCurrentRepo = (state.repoNumber == i);
-                    let isCurrentInCurrentView = !hasAnyGroup ? isCurrentRepo : (isCurrentRepo && (currentGroupView === groupContext));
                     let warningSign = (!isRepoValid || remoteHasError) ? ' ! ' : '';
                     let reason = !isRepoValid ? localReason : remoteReason;
-                    if (localFolder.startsWith('ssh:') && !isRepoValid) {
+                    if (isSsh && !isRepoValid) {
                         if (reason === 'no network') {
                             reason = 'SSH offline';
                         } else if (reason === 'key rejected') {
@@ -2389,16 +2406,38 @@ async function _callback( name, event){
                     }
                     let reasonSuffix = reason ? ` (${reason})` : '';
 
-                    let menuItemConfig = { 
-                        label: warningSign + myEvent.selectedRepo + reasonSuffix, 
-                        type: 'checkbox',
+                    let meta = {
+                        selectedRepo,
+                        label: warningSign + selectedRepo + reasonSuffix,
                         checked: isCurrentRepo,
                         enabled: isRepoValid,
+                        iconPath
+                    };
+                    repoMetaCache.set(i, meta);
+                    return meta;
+                }
+
+                // Helper to build a fresh MenuItem instance from cached per-repo metadata
+                async function buildRepoMenuItem(i, groupContext) {
+                    let meta = await getRepoMenuMeta(i);
+                    if (!meta) return null;
+
+                    let myEvent = [];
+                    myEvent.selectedRepo = meta.selectedRepo;
+                    myEvent.selectedRepoNumber = i;
+                    myEvent.currentRepo = currentRepo;
+                    myEvent.groupContext = groupContext;
+
+                    let menuItemConfig = { 
+                        label: meta.label, 
+                        type: 'checkbox',
+                        checked: meta.checked,
+                        enabled: meta.enabled,
                         click: () => { _callback('clickedRepoContextualMenu', myEvent); } 
                     };
 
                     menuItemConfig.iconIsTemplate = false; // MacOS (true treats as black and white icons)  
-                    menuItemConfig.icon = iconPath;
+                    menuItemConfig.icon = meta.iconPath;
 
                     return new gui.MenuItem(menuItemConfig);
                 }
