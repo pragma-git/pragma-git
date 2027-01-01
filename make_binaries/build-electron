@@ -15,21 +15,24 @@
 #
 # Options:
 #   --mac              Build macOS arm64 + x64 DMG (default)
-#   --arm64            Build macOS arm64 DMG only
-#   --x64              Build macOS x64 DMG only
+#   --mas              Build Mac App Store (MAS) package with bundled git + git-lfs
+#   --arm64            Build macOS/MAS arm64 only
+#   --x64              Build macOS/MAS x64 only
 #   --win              Build Windows x64 NSIS installer
 #   --linux            Build Linux x64 .deb and .rpm packages
 #   --all              Build macOS, Windows, and Linux targets
-#   --unsigned         Skip macOS code signing and notarization
+#   --unsigned         Skip macOS/MAS code signing and notarization
 #   --version X.Y.Z    Override app version (default: package.json version)
 #   -h, --help, /?     Show this help text and exit
 #
 # Examples:
-#   ./build-electron --unsigned --arm64   Quick local Apple Silicon test DMG
-#   ./build-electron                      Signed & notarized macOS arm64 + x64
-#   ./build-electron --win                Windows x64 NSIS installer
-#   ./build-electron --linux              Linux x64 .deb and .rpm
-#   ./build-electron --version 2.3.0      Build with explicit version number
+#   ./build-electron --unsigned --arm64       Quick local Apple Silicon test DMG
+#   ./build-electron                          Signed & notarized macOS arm64 + x64
+#   ./build-electron --mas --arm64            Mac App Store arm64 build (bundled git + lfs)
+#   ./build-electron --mas --unsigned --arm64 Unsigned MAS test build with bundled git + lfs
+#   ./build-electron --win                    Windows x64 NSIS installer
+#   ./build-electron --linux                  Linux x64 .deb and .rpm
+#   ./build-electron --version 2.3.0          Build with explicit version number
 #
 ## Help -- prints header above (stops at '##')  (see https://github.com/JanAxelsson/cliHelpLine)
 if [ "$1" = "--help" ] || [ "$1" = "-h" ] || [ "$1" = "/?" ]; then sed -e '1{/^#!/d;}' -e '/^##/q' -e '/^[[:space:]]*$/d' -e 's/^#//g' -e 's/^ //g' "$0" | sed '$d'; exit 0; fi
@@ -46,6 +49,7 @@ CONFIG_FILE="$REPO_ROOT/electron/electron-builder.yml"
 OUTPUT_DIR="$REPO_ROOT/../dist-electron"
 
 BUILD_MAC=false
+BUILD_MAS=false
 BUILD_WIN=false
 BUILD_LINUX=false
 MAC_ARCH_FLAGS=()
@@ -58,12 +62,13 @@ while [ $# -gt 0 ]; do
         --mac)
             BUILD_MAC=true
             ;;
+        --mas)
+            BUILD_MAS=true
+            ;;
         --arm64)
-            BUILD_MAC=true
             MAC_ARCH_FLAGS+=(--arm64)
             ;;
         --x64)
-            BUILD_MAC=true
             MAC_ARCH_FLAGS+=(--x64)
             ;;
         --win)
@@ -97,11 +102,13 @@ while [ $# -gt 0 ]; do
 done
 
 # Default target: macOS (arm64 + x64)
-if ! $BUILD_MAC && ! $BUILD_WIN && ! $BUILD_LINUX; then
+if ! $BUILD_MAC && ! $BUILD_MAS && ! $BUILD_WIN && ! $BUILD_LINUX; then
+    BUILD_MAC=true
+elif ! $BUILD_MAC && ! $BUILD_MAS && [ ${#MAC_ARCH_FLAGS[@]} -gt 0 ]; then
     BUILD_MAC=true
 fi
 
-# Formatting helper (matches make_binaries/build)
+# Formatting helper (green OK / red FAIL)
 function formatReturn() {
     local inCode=$1
     echo -n '['
@@ -109,13 +116,196 @@ function formatReturn() {
         tput setaf 2 2>/dev/null || true
         echo -n "OK"
         tput sgr0 2>/dev/null || true
-        echo -n '] - '
+        echo -n ']   - '
     else
         tput setaf 1 2>/dev/null || true
-        echo -n "XX"
+        echo -n "FAIL"
         tput sgr0 2>/dev/null || true
         echo -n '] - '
     fi
+}
+
+# Summary tracking for every step
+SUMMARY_CODES=()
+SUMMARY_LINES=()
+function record_step() {
+    SUMMARY_CODES+=("$1")
+    SUMMARY_LINES+=("$2")
+}
+
+# Parse X.Y.Z from `git --version` or `git-lfs --version`
+function extract_semver() {
+    grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1
+}
+
+# Ensure standalone upstream git matching the locally installed git version is staged
+function ensure_mas_git_for_arch() {
+    local target_arch="$1"
+    local installed_ver="$2"
+    local bundle_dir="$3"
+    local work_dir="$4"
+    local mac_arch="arm64"
+    [ "$target_arch" = "x64" ] && mac_arch="x86_64"
+
+    local dest_dir="$bundle_dir/git/$target_arch"
+    local git_bin="$dest_dir/bin/git"
+
+    if [ -x "$git_bin" ]; then
+        local stored_ver
+        stored_ver="$("$git_bin" --version 2>/dev/null | extract_semver || true)"
+        if [ "$stored_ver" = "$installed_ver" ]; then
+            echo "OK: bundled git ($target_arch) already matches installed v${installed_ver} (skipping download)."
+            record_step 0 "Bundled git ($target_arch): v${installed_ver} (not downloaded, already matches installed)"
+            return 0
+        fi
+        echo "Stored git ($target_arch) is v${stored_ver:-unknown}, installed is v${installed_ver} — rebuilding..."
+    else
+        echo "No stored git ($target_arch) found — downloading and building v${installed_ver}..."
+    fi
+
+    local tarball="$work_dir/git-${installed_ver}.tar.xz"
+    if [ ! -f "$tarball" ]; then
+        echo "Downloading upstream git ${installed_ver}..."
+        if ! curl -fL --retry 3 \
+            -o "$tarball" \
+            "https://www.kernel.org/pub/software/scm/git/git-${installed_ver}.tar.xz"; then
+            record_step 1 "Bundled git ($target_arch): v${installed_ver} (download failed)"
+            return 1
+        fi
+    fi
+
+    local src_dir="$work_dir/git-src-${target_arch}"
+    rm -rf "$src_dir" "$dest_dir"
+    mkdir -p "$src_dir" "$dest_dir"
+    if ! tar -xf "$tarball" -C "$src_dir" --strip-components=1; then
+        record_step 1 "Bundled git ($target_arch): v${installed_ver} (extract failed)"
+        return 1
+    fi
+
+    local jobs
+    jobs="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+    local cflags="-O2 -arch ${mac_arch} -mmacosx-version-min=11.0"
+    local ldflags="-arch ${mac_arch} -mmacosx-version-min=11.0"
+
+    echo "Building standalone git ${installed_ver} for ${target_arch} (${mac_arch})..."
+    if ! make -C "$src_dir" -j"$jobs" \
+        prefix="/" \
+        RUNTIME_PREFIX=1 \
+        NO_INSTALL_HARDLINKS=1 \
+        NO_FINK=1 \
+        NO_DARWIN_PORTS=1 \
+        NO_HOMEBREW=1 \
+        NO_GETTEXT=1 \
+        NO_PERL=1 \
+        NO_TCLTK=1 \
+        NO_PYTHON=1 \
+        NO_LIBPCRE2=1 \
+        NO_OPENSSL=1 \
+        APPLE_COMMON_CRYPTO=1 \
+        CFLAGS="$cflags" \
+        LDFLAGS="$ldflags" \
+        all; then
+        record_step 1 "Bundled git ($target_arch): v${installed_ver} (downloaded, build failed)"
+        return 1
+    fi
+
+    if ! make -C "$src_dir" \
+        prefix="/" \
+        DESTDIR="$dest_dir" \
+        RUNTIME_PREFIX=1 \
+        NO_INSTALL_HARDLINKS=1 \
+        NO_FINK=1 \
+        NO_DARWIN_PORTS=1 \
+        NO_HOMEBREW=1 \
+        NO_GETTEXT=1 \
+        NO_PERL=1 \
+        NO_TCLTK=1 \
+        NO_PYTHON=1 \
+        NO_LIBPCRE2=1 \
+        NO_OPENSSL=1 \
+        APPLE_COMMON_CRYPTO=1 \
+        CFLAGS="$cflags" \
+        LDFLAGS="$ldflags" \
+        install; then
+        record_step 1 "Bundled git ($target_arch): v${installed_ver} (downloaded, install failed)"
+        return 1
+    fi
+
+    rm -rf "$dest_dir/share/man" "$dest_dir/share/locale" "$dest_dir/share/doc"
+    cp "$src_dir/COPYING" "$dest_dir/COPYING"
+
+    local bad_deps
+    bad_deps="$(otool -L "$git_bin" | tail -n +2 | awk '{print $1}' | grep -vE '^(/usr/lib/|/System/Library/|@)' || true)"
+    if [ -n "$bad_deps" ]; then
+        echo "WARNING: Non-system dylib dependencies detected in $git_bin:" >&2
+        echo "$bad_deps" >&2
+        record_step 1 "Bundled git ($target_arch): v${installed_ver} (downloaded, non-system dylib dependency)"
+        return 1
+    fi
+
+    record_step 0 "Bundled git ($target_arch): v${installed_ver} (downloaded and built)"
+    return 0
+}
+
+# Ensure official upstream git-lfs matching the locally installed git-lfs version is staged
+function ensure_mas_lfs_for_arch() {
+    local target_arch="$1"
+    local installed_ver="$2"
+    local bundle_dir="$3"
+    local work_dir="$4"
+    local lfs_arch="arm64"
+    [ "$target_arch" = "x64" ] && lfs_arch="amd64"
+
+    local dest_dir="$bundle_dir/git-lfs/$target_arch"
+    local lfs_bin="$dest_dir/git-lfs"
+
+    if [ -x "$lfs_bin" ]; then
+        local stored_ver
+        stored_ver="$("$lfs_bin" --version 2>/dev/null | extract_semver || true)"
+        if [ "$stored_ver" = "$installed_ver" ]; then
+            echo "OK: bundled git-lfs ($target_arch) already matches installed v${installed_ver} (skipping download)."
+            record_step 0 "Bundled git-lfs ($target_arch): v${installed_ver} (not downloaded, already matches installed)"
+            return 0
+        fi
+        echo "Stored git-lfs ($target_arch) is v${stored_ver:-unknown}, installed is v${installed_ver} — downloading..."
+    else
+        echo "No stored git-lfs ($target_arch) found — downloading v${installed_ver}..."
+    fi
+
+    local zip_file="$work_dir/git-lfs-${target_arch}.zip"
+    local extract_dir="$work_dir/git-lfs-src-${target_arch}"
+    echo "Downloading upstream git-lfs v${installed_ver} for ${target_arch} (${lfs_arch})..."
+    if ! curl -fL --retry 3 \
+        -o "$zip_file" \
+        "https://github.com/git-lfs/git-lfs/releases/download/v${installed_ver}/git-lfs-darwin-${lfs_arch}-v${installed_ver}.zip"; then
+        record_step 1 "Bundled git-lfs ($target_arch): v${installed_ver} (download failed)"
+        return 1
+    fi
+
+    rm -rf "$extract_dir" "$dest_dir"
+    mkdir -p "$extract_dir" "$dest_dir"
+    if ! unzip -q "$zip_file" -d "$extract_dir"; then
+        record_step 1 "Bundled git-lfs ($target_arch): v${installed_ver} (downloaded, unzip failed)"
+        return 1
+    fi
+
+    local found_bin
+    found_bin="$(find "$extract_dir" -type f -name 'git-lfs' | head -n 1)"
+    if [ -z "$found_bin" ]; then
+        echo "Error: Could not find git-lfs binary in downloaded archive." >&2
+        record_step 1 "Bundled git-lfs ($target_arch): v${installed_ver} (downloaded, binary missing in zip)"
+        return 1
+    fi
+
+    cp "$found_bin" "$lfs_bin"
+    chmod a+x "$lfs_bin"
+
+    local lfs_license
+    lfs_license="$(find "$extract_dir" -type f -name 'LICENSE.md' | head -n 1)"
+    [ -n "$lfs_license" ] && cp "$lfs_license" "$dest_dir/LICENSE.md"
+
+    record_step 0 "Bundled git-lfs ($target_arch): v${installed_ver} (downloaded)"
+    return 0
 }
 
 echo ""
@@ -165,7 +355,7 @@ echo "Repository : $REPO_ROOT"
 echo "Config     : $CONFIG_FILE"
 echo "Output dir : $OUTPUT_DIR"
 echo "Version    : $VERSION"
-echo "Targets    : mac=$BUILD_MAC win=$BUILD_WIN linux=$BUILD_LINUX unsigned=$UNSIGNED"
+echo "Targets    : mac=$BUILD_MAC mas=$BUILD_MAS win=$BUILD_WIN linux=$BUILD_LINUX unsigned=$UNSIGNED"
 
 # Ensure helper scripts keep executable bits before packaging
 chmod a+x "$REPO_ROOT/pragma-merge" "$REPO_ROOT/pragma-askpass" 2>/dev/null || true
@@ -187,10 +377,12 @@ if $UNSIGNED; then
         -c.mac.identity=null
         -c.mac.notarize=false
     )
+    export CSC_IDENTITY_AUTO_DISCOVERY=false
     unset CSC_NAME APPLE_KEYCHAIN_PROFILE
 else
     echo "Signing    : $DEV_ID_CERT"
     echo "Notary     : keychain profile '$KEY_CHAIN_PROFILE'"
+    unset CSC_IDENTITY_AUTO_DISCOVERY
     export CSC_NAME="${DEV_ID_CERT#Developer ID Application: }"
     export APPLE_KEYCHAIN_PROFILE="$KEY_CHAIN_PROFILE"
 fi
@@ -205,6 +397,7 @@ if $BUILD_MAC && ! command -v create-dmg >/dev/null 2>&1; then
 fi
 
 MAC_EXIT=0
+MAS_EXIT=0
 WIN_EXIT=0
 LINUX_EXIT=0
 OVERALL_EXIT=0
@@ -292,6 +485,71 @@ if $BUILD_MAC; then
         done
     fi
     [ "$MAC_EXIT" -ne 0 ] && OVERALL_EXIT=$MAC_EXIT
+    record_step "$MAC_EXIT" "macOS DMG build ($VERSION)"
+fi
+
+if $BUILD_MAS; then
+    echo ""
+    echo "============================"
+    echo "BUILD MAC APP STORE (ELECTRON)"
+    echo "============================"
+    MAS_BUNDLE_DIR="$REPO_ROOT/make_binaries/assets-mac/appstore-build/included_software_to_bundle"
+    MAS_ARCHES=()
+    MAS_ARCH_ARGS=()
+    if [ ${#MAC_ARCH_FLAGS[@]} -gt 0 ]; then
+        for flag in "${MAC_ARCH_FLAGS[@]}"; do
+            MAS_ARCH_ARGS+=("$flag")
+            [ "$flag" = "--arm64" ] && MAS_ARCHES+=("arm64")
+            [ "$flag" = "--x64" ] && MAS_ARCHES+=("x64")
+        done
+    else
+        MAS_ARCH_ARGS=(--arm64 --x64)
+        MAS_ARCHES=("arm64" "x64")
+    fi
+
+    # Auto-detect locally installed git and git-lfs versions
+    INSTALLED_GIT_VER="$(git --version 2>/dev/null | extract_semver || true)"
+    INSTALLED_LFS_VER="$(git-lfs --version 2>/dev/null | extract_semver || true)"
+    echo "Installed git     : ${INSTALLED_GIT_VER:-not found}"
+    echo "Installed git-lfs : ${INSTALLED_LFS_VER:-not found}"
+
+    MAS_TOOLS_OK=true
+    MAS_WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pragma-mas-git.XXXXXX")"
+
+    if [ -z "$INSTALLED_GIT_VER" ]; then
+        echo "ERROR: Could not detect installed git version." >&2
+        record_step 1 "Detect installed git version"
+        MAS_TOOLS_OK=false
+    else
+        for arch in "${MAS_ARCHES[@]}"; do
+            if ! ensure_mas_git_for_arch "$arch" "$INSTALLED_GIT_VER" "$MAS_BUNDLE_DIR" "$MAS_WORK_DIR"; then
+                MAS_TOOLS_OK=false
+            fi
+        done
+    fi
+
+    if [ -z "$INSTALLED_LFS_VER" ]; then
+        echo "ERROR: Could not detect installed git-lfs version." >&2
+        record_step 1 "Detect installed git-lfs version"
+        MAS_TOOLS_OK=false
+    else
+        for arch in "${MAS_ARCHES[@]}"; do
+            if ! ensure_mas_lfs_for_arch "$arch" "$INSTALLED_LFS_VER" "$MAS_BUNDLE_DIR" "$MAS_WORK_DIR"; then
+                MAS_TOOLS_OK=false
+            fi
+        done
+    fi
+
+    rm -rf "$MAS_WORK_DIR"
+
+    if ! $MAS_TOOLS_OK; then
+        MAS_EXIT=1
+    else
+        "$ELECTRON_BUILDER" --mac mas "${MAS_ARCH_ARGS[@]}" "${COMMON_ARGS[@]}"
+        MAS_EXIT=$?
+    fi
+    [ "$MAS_EXIT" -ne 0 ] && OVERALL_EXIT=$MAS_EXIT
+    record_step "$MAS_EXIT" "Pragma-git Mac App Store build ($VERSION)"
 fi
 
 if $BUILD_WIN; then
@@ -302,6 +560,7 @@ if $BUILD_WIN; then
     "$ELECTRON_BUILDER" --win --x64 "${COMMON_ARGS[@]}"
     WIN_EXIT=$?
     [ "$WIN_EXIT" -ne 0 ] && OVERALL_EXIT=$WIN_EXIT
+    record_step "$WIN_EXIT" "Windows build ($VERSION)"
 fi
 
 if $BUILD_LINUX; then
@@ -312,15 +571,16 @@ if $BUILD_LINUX; then
     "$ELECTRON_BUILDER" --linux --x64 "${COMMON_ARGS[@]}"
     LINUX_EXIT=$?
     [ "$LINUX_EXIT" -ne 0 ] && OVERALL_EXIT=$LINUX_EXIT
+    record_step "$LINUX_EXIT" "Linux build ($VERSION)"
 fi
 
 echo ""
 echo "============================"
 echo "SUMMARY"
 echo "============================"
-$BUILD_MAC   && echo "$(formatReturn $MAC_EXIT)macOS build ($VERSION)"
-$BUILD_WIN   && echo "$(formatReturn $WIN_EXIT)Windows build ($VERSION)"
-$BUILD_LINUX && echo "$(formatReturn $LINUX_EXIT)Linux build ($VERSION)"
+for i in "${!SUMMARY_LINES[@]}"; do
+    echo "$(formatReturn "${SUMMARY_CODES[$i]}")${SUMMARY_LINES[$i]}"
+done
 
 if [ -d "$OUTPUT_DIR" ]; then
     echo ""

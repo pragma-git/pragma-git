@@ -59,6 +59,31 @@ mac:
         - x64
 
 # ---------------------------------------------------------------------------
+# Mac App Store (MAS — run make_binaries/build-electron --mas)
+# Bundles standalone upstream git + git-lfs matching the installed versions
+# (downloaded/built automatically by make_binaries/build-electron --mas).
+# ---------------------------------------------------------------------------
+mas:
+  category: public.app-category.developer-tools
+  icon: images/icon.icns
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  entitlements: make_binaries/assets-mac/appstore-build/entitlements.mas.plist
+  entitlementsInherit: make_binaries/assets-mac/appstore-build/entitlements.mas.inherit.plist
+  extendInfo:
+    NSLocalNetworkUsageDescription: "Requires access to network to work with git remotely"
+  extraResources:
+    - from: "make_binaries/assets-mac/appstore-build/included_software_to_bundle/git/${arch}"
+      to: "git"
+    - from: "make_binaries/assets-mac/appstore-build/included_software_to_bundle/git-lfs/${arch}"
+      to: "git-lfs"
+  target:
+    - target: mas
+      arch:
+        - arm64
+        - x64
+
+# ---------------------------------------------------------------------------
 # Windows (prepared — run make_binaries/build-electron --win)
 # ---------------------------------------------------------------------------
 win:

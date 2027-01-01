@@ -8,7 +8,7 @@ var fs = require('fs');
 var util = require('./util_module.js'); // Pragma-git common functions
 const pathsep = require('path').sep;  // Os-dependent path separator
 const path = require('path');
-const { execSync } = require('child_process');
+const { execSync, execFileSync } = require('child_process');
 
 let simpleGit = opener.simpleGit; 
 let simpleGitLog = opener.simpleGitLog; // Use as with simpleGit, but this one logs through pragmaLog
@@ -2196,15 +2196,9 @@ async function drawSoftwareTab(document){
 
     document.getElementById('gitVersion').innerText = localState.gitVersion;
     {
-        let lfsVerText = 'Not installed';
-        try {
-            const lfsVer = execSync('git lfs version', { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-            if (lfsVer) lfsVerText = lfsVer;
-        } catch (e) {
-            // git-lfs not installed
-        }
+        const lfsVer = getGitLfsVersion();
         const gitLfsEl = document.getElementById('gitLfsVersion');
-        if (gitLfsEl) gitLfsEl.innerText = lfsVerText;
+        if (gitLfsEl) gitLfsEl.innerText = lfsVer || 'Not installed';
     }
 
     
@@ -2302,15 +2296,32 @@ async function createHtmlTable(document){
 
 }
 /**
- * Returns true if git-lfs is installed and available on PATH.
+ * Returns the git-lfs version string (preferring the bundled MAS binary when present),
+ * or an empty string if git-lfs is not available.
+ */
+function getGitLfsVersion() {
+    const opts = { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] };
+    try {
+        const bundled = (simpleGit && typeof simpleGit.resolveBundledGitToolchain === 'function')
+            ? simpleGit.resolveBundledGitToolchain()
+            : null;
+        if (bundled && bundled.lfsBinary) {
+            return execFileSync(bundled.lfsBinary, ['version'], opts).trim();
+        }
+    } catch (e) {
+        // Fall back to PATH lookup
+    }
+    try {
+        return execSync('git lfs version', opts).trim();
+    } catch (e) {
+        return '';
+    }
+}
+/**
+ * Returns true if git-lfs is installed (or bundled in MAS builds).
  */
 function isGitLfsInstalled() {
-    try {
-        const ver = execSync('git lfs version', { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-        return Boolean(ver);
-    } catch (e) {
-        return false;
-    }
+    return Boolean(getGitLfsVersion());
 }
 
 /**
