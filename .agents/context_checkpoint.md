@@ -25,7 +25,7 @@
 * **Dual NW.js / Electron Compatibility Merged (`main.js`, `electron/`, `package.json`, `make_binaries/build`)**:
   - Merged `experiment/electron` into `develop` with all Electron-specific compatibility files isolated in `electron/` (`electron/electron-main.js` and `electron/nw-compat.js`, both using `APP_ROOT = path.resolve(__dirname, '..')`).
   - `main.js` dispatches to `./electron/electron-main.js` under Electron and opens `app.html` directly under NW.js.
-  - `package.json` keeps `"start"` for NW.js and adds `"start:electron"` and `"start:mas"` for Electron; `make_binaries/build` excludes `electron/`, `node_modules/electron`, and `node_modules/@electron` from `rsync`.
+  - `package.json` keeps `"start"` for NW.js and adds `"start:electron"` and `"start:mas"` for Electron; `make_binaries/build` excludes `electron/`, `node_modules/electron`, and `node_modules/@electron` from `rsync` and also deletes `node_modules/@electron` post-`nwbuild_script.mjs` in case `managedManifest` re-installs `@electron/remote`.
 * **NW.js / Electron Renderer Parity (`app.js`, `settings.js`)**:
   - Backported the remaining 2 single-line guards from `experiment/electron` into `develop`: `document.body &&` check in `focusTitlebars()` (`app.js`) and relative `apis_github_and_others/git-provider-icons/Blank.png` path in `drawProviderIcon()` (`settings.js`). All renderer files (`app.html`, `app.js`, `settings.html`, `settings.js`, `graph.js`, etc.) are now byte-for-byte identical between `develop` and `experiment/electron`.
 * **Git Worktree Support (`ssh_folder/ssh-folder-lib.js`, `app.js`, `settings.js`)**:
