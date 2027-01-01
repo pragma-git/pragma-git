@@ -147,6 +147,138 @@
         body.dark .uncovered-title {
             color: #fbbf24;
         }
+        .inline-icon {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 1px 6px;
+            border-radius: 5px;
+            border: 1px solid rgba(128, 128, 128, 0.35);
+            background: rgba(128, 128, 128, 0.12);
+            font-size: 11.5px;
+            font-weight: 500;
+            vertical-align: middle;
+        }
+        .inline-icon img {
+            width: 14px;
+            height: 14px;
+            vertical-align: middle;
+        }
+        body.dark .inline-icon img {
+            filter: invert(1);
+        }
+        .button-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .steps-guide {
+            margin: 8px 0 12px;
+            padding: 10px 12px;
+            border-radius: 6px;
+            background: rgba(128, 128, 128, 0.08);
+            font-size: 12px;
+        }
+        .steps-intro {
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        .flow-grid {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            column-gap: 12px;
+            row-gap: 2px;
+            align-items: center;
+        }
+        .flow-node {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 26px;
+        }
+        .flow-node .inline-icon {
+            transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .flow-node.active .inline-icon {
+            border-color: #e53935;
+            background: rgba(229, 57, 53, 0.14);
+            box-shadow: 0 0 0 2px rgba(229, 57, 53, 0.25);
+        }
+        .flow-node.done .inline-icon {
+            border-color: #2e8b57;
+            background: #2e8b57;
+            color: #ffffff;
+        }
+        .flow-node.done .inline-icon img {
+            filter: invert(1);
+        }
+        .flow-node.done .inline-icon::before {
+            content: "✓";
+            font-weight: 700;
+            margin-right: 2px;
+        }
+        .flow-desc.done {
+            color: #2e8b57;
+            font-weight: 500;
+        }
+        body.dark .flow-desc.done {
+            color: #63c78a;
+        }
+        .flow-arrow.done {
+            color: #2e8b57;
+            opacity: 1;
+            font-weight: 700;
+        }
+        body.dark .flow-arrow.done {
+            color: #63c78a;
+        }
+        .flow-arrow {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 12px;
+            line-height: 1;
+            opacity: 0.55;
+            padding: 1px 0;
+        }
+        .flow-desc {
+            font-size: 12px;
+            opacity: 0.88;
+        }
+        details.optional-card {
+            margin: 2px 0 10px;
+            padding: 6px 10px;
+            border-radius: 6px;
+            border: 1px dashed rgba(128, 128, 128, 0.25);
+            background: transparent;
+            font-size: 12px;
+        }
+        details.optional-card summary {
+            cursor: pointer;
+            font-size: 12px;
+            opacity: 0.72;
+            list-style-position: inside;
+            outline: none;
+        }
+        details.optional-card summary:hover {
+            opacity: 0.95;
+        }
+        details.optional-card[open] {
+            background: rgba(128, 128, 128, 0.05);
+            border-style: solid;
+            padding: 10px 12px;
+        }
+        details.optional-card[open] summary {
+            margin-bottom: 8px;
+            font-weight: 600;
+            opacity: 0.9;
+        }
+        details.optional-card p {
+            margin: 0 0 8px;
+            font-size: 12px;
+            opacity: 0.8;
+        }
         .footer {
             margin-top: auto;
             padding-top: 10px;
@@ -174,15 +306,42 @@
     </div>
 
     <div class="card">
-        <h2>2. Import Existing Settings (optional)</h2>
-        <p>If you already use Pragma-git outside the Mac App Store, import your <code>~/.Pragma-git/settings.json</code>.</p>
-        <button id="btn-import-settings">Import settings.json...</button>
+        <h2>2. Add a Repository</h2>
+        <div class="steps-guide">
+            <div class="steps-intro">Now we will learn how to add a repository:</div>
+            <div class="flow-grid">
+                <div class="flow-node" data-step="1"><span class="inline-icon"><img src="images/settings.png" alt="Settings"> Settings</span></div>
+                <div class="flow-desc" data-step-desc="1">Click the gear icon in the bottom-right corner of the main window.</div>
+
+                <div class="flow-arrow" data-step-arrow="1">&darr;</div>
+                <div></div>
+
+                <div class="flow-node" data-step="2"><span class="inline-icon">Add Repo</span></div>
+                <div class="flow-desc" data-step-desc="2">Under the <strong>Repository</strong> tab, in the <strong>Tools</strong> section, select the <strong>Add Repo</strong> tab.</div>
+
+                <div class="flow-arrow" data-step-arrow="2">&darr;</div>
+                <div></div>
+
+                <div class="flow-node" data-step="3"><span class="inline-icon">Get Folder</span>&nbsp;/&nbsp;<span class="inline-icon">Add</span></div>
+                <div class="flow-desc" data-step-desc="3">Pick your git repository folder and click <strong>Add</strong>.</div>
+            </div>
+        </div>
+        <div class="button-row">
+            <button id="btn-add-repo" class="primary">Add Repository</button>
+        </div>
+        <div id="add-repo-status" class="status"></div>
+    </div>
+
+    <details id="import-details" class="optional-card">
+        <summary>Already use Pragma-git? Import existing settings (optional)</summary>
+        <p>Import your <code>~/.Pragma-git/settings.json</code> from a non-App Store installation.</p>
+        <button id="btn-import-settings" class="small">Import settings.json...</button>
         <div id="import-status" class="status"></div>
         <div id="uncovered-box" class="uncovered-box">
             <div class="uncovered-title">Local repositories still needing folder permission:</div>
             <ul id="uncovered-list" class="list"></ul>
         </div>
-    </div>
+    </details>
 
     <div class="footer">
         <button id="btn-done" class="primary">Done</button>

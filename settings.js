@@ -4231,6 +4231,86 @@ window.openSettingsTab = function(tabId) {
     if (el) el.click();
 };
 
+window.highlightAddRepoSetting = function() {
+    // 1. Switch to top-level Repository tab
+    const repoTab = document.querySelector('.tab-button[data-id="foldableDiv1"]');
+    if (repoTab) repoTab.click();
+
+    // 2. Switch to Tools -> Add Repo sub-tab
+    const addTab = document.getElementById('addTab');
+    if (addTab) addTab.click();
+
+    // 3. Pick target element to circle and scroll into view
+    const addDiv = document.getElementById('addDiv');
+    const target = (addDiv && addDiv.querySelector('.toolTable')) || addDiv || addTab;
+    if (!target) return;
+
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    // Remove any previous highlight ring
+    const prev = document.getElementById('pragma-add-repo-highlight-ring');
+    if (prev) prev.remove();
+    const prevStyle = document.getElementById('pragma-add-repo-highlight-style');
+    if (prevStyle) prevStyle.remove();
+
+    const style = document.createElement('style');
+    style.id = 'pragma-add-repo-highlight-style';
+    style.textContent = `
+        @keyframes pragma-red-blink-twice {
+            0%   { opacity: 0; transform: scale(1.03); }
+            25%  { opacity: 1; transform: scale(1); }
+            50%  { opacity: 0.1; transform: scale(1.01); }
+            75%  { opacity: 1; transform: scale(1); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+        #pragma-add-repo-highlight-ring {
+            position: fixed;
+            border: 3px solid #e53935;
+            border-radius: 14px;
+            box-shadow: 0 0 0 4px rgba(229, 57, 53, 0.22);
+            pointer-events: none;
+            z-index: 99999;
+            animation: pragma-red-blink-twice 1.1s ease-in-out 1 forwards;
+        }
+    `;
+    document.head.appendChild(style);
+
+    const ring = document.createElement('div');
+    ring.id = 'pragma-add-repo-highlight-ring';
+    document.body.appendChild(ring);
+
+    const pad = 8;
+    const positionRing = () => {
+        const r = target.getBoundingClientRect();
+        ring.style.left = `${Math.max(2, r.left - pad)}px`;
+        ring.style.top = `${Math.max(2, r.top - pad)}px`;
+        ring.style.width = `${r.width + pad * 2}px`;
+        ring.style.height = `${r.height + pad * 2}px`;
+    };
+
+    positionRing();
+    const repositionTimer = setInterval(positionRing, 60);
+    setTimeout(() => clearInterval(repositionTimer), 900);
+
+    const onScrollOrResize = () => positionRing();
+    window.addEventListener('scroll', onScrollOrResize, true);
+    window.addEventListener('resize', onScrollOrResize);
+
+    const cleanup = () => {
+        clearInterval(repositionTimer);
+        window.removeEventListener('scroll', onScrollOrResize, true);
+        window.removeEventListener('resize', onScrollOrResize);
+        document.removeEventListener('mousedown', cleanup, true);
+        if (ring.parentNode) ring.remove();
+        if (style.parentNode) style.remove();
+    };
+
+    // Delay slightly so the click opening/focusing Settings does not immediately clear the ring
+    setTimeout(() => {
+        document.addEventListener('mousedown', cleanup, true);
+    }, 150);
+};
+
 window.syncGitignoreText = function(content) {
     const el = document.getElementById('gitignoreText');
     if (el) el.innerText = content;

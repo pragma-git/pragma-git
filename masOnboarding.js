@@ -52,6 +52,7 @@ function renderBookmarks(bookmarks) {
 
 function renderUncovered(uncoveredFolders) {
     const box = document.getElementById('uncovered-box');
+    const details = document.getElementById('import-details');
     const listEl = document.getElementById('uncovered-list');
     listEl.innerHTML = '';
 
@@ -60,6 +61,7 @@ function renderUncovered(uncoveredFolders) {
         return;
     }
     box.style.display = 'block';
+    if (details) details.open = true;
 
     for (const folderPath of uncoveredFolders) {
         const li = document.createElement('li');
@@ -93,6 +95,38 @@ function setImportStatus(text, type) {
     el.className = 'status' + (type ? ` ${type}` : '');
 }
 
+function setAddRepoStatus(text, type) {
+    const el = document.getElementById('add-repo-status');
+    el.textContent = text || '';
+    el.className = 'status' + (type ? ` ${type}` : '');
+}
+
+function setFlowStepState(step, status) {
+    const node = document.querySelector(`.flow-node[data-step="${step}"]`);
+    const desc = document.querySelector(`.flow-desc[data-step-desc="${step}"]`);
+    const arrow = document.querySelector(`.flow-arrow[data-step-arrow="${step}"]`);
+    if (node) {
+        node.classList.remove('active', 'done');
+        if (status) node.classList.add(status);
+    }
+    if (desc) {
+        desc.classList.remove('done');
+        if (status === 'done') desc.classList.add('done');
+    }
+    if (arrow) {
+        arrow.classList.remove('done');
+        if (status === 'done') arrow.classList.add('done');
+    }
+}
+
+function resetFlowSteps() {
+    for (let s = 1; s <= 3; s++) setFlowStepState(s, '');
+}
+
+function markAllFlowStepsDone() {
+    for (let s = 1; s <= 3; s++) setFlowStepState(s, 'done');
+}
+
 async function init() {
     applyTheme();
 
@@ -109,6 +143,17 @@ async function init() {
             renderBookmarks(res.bookmarks);
             renderUncovered(res.uncoveredFolders);
         }
+    });
+
+    ipcRenderer.on('mas-tour-step', (_event, payload) => {
+        if (!payload || typeof payload.step !== 'number') return;
+        setFlowStepState(payload.step, payload.status || '');
+    });
+
+    document.getElementById('btn-add-repo').addEventListener('click', async () => {
+        setAddRepoStatus('');
+        resetFlowSteps();
+        await ipcRenderer.invoke('mas-guide-add-repo');
     });
 
     document.getElementById('btn-import-settings').addEventListener('click', async () => {

@@ -151,6 +151,21 @@ function getUncoveredLocalRepoFolders(bookmarkedPaths) {
     }
 }
 
+function isMasOnboardingEnabled() {
+    return Boolean(process.mas) || process.env.PRAGMA_TEST_MAS_ONBOARDING === '1';
+}
+
+function getConfiguredRepoCount() {
+    const settingsFile = path.join(app.getPath('home'), '.Pragma-git', 'settings.json');
+    try {
+        const raw = fs.readFileSync(settingsFile, 'utf8');
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed && parsed.repos) ? parsed.repos.length : 0;
+    } catch {
+        return 0;
+    }
+}
+
 function openMasOnboardingWindow(options = {}) {
     const existing = windowRegistry.get('mas_onboarding_win');
     if (existing && !existing.isDestroyed()) {
@@ -161,10 +176,10 @@ function openMasOnboardingWindow(options = {}) {
     return createNwCompatibleWindow('masOnboarding.html', {
         id: 'mas_onboarding_win',
         title: 'Pragma-git — Folder Access & Setup',
-        width: 560,
-        height: 540,
+        width: 590,
+        height: 730,
         min_width: 480,
-        min_height: 420,
+        min_height: 460,
         resizable: true,
         position: 'center',
         show: true,
@@ -334,6 +349,9 @@ function createNwCompatibleWindow(targetUrl, options = {}) {
         if (options.id) {
             windowRegistry.delete(options.id);
         }
+        if (options.id === 'settingsWindowId' && isMasOnboardingEnabled()) {
+            for (let s = 1; s <= 3; s++) sendMasTourStep(s, '');
+        }
         if (options.id === 'main_win') {
             app.quit();
         }
@@ -351,6 +369,46 @@ function createNwCompatibleWindow(targetUrl, options = {}) {
     }
 
     win.loadURL(resolvedUrl);
+
+    if (isMasOnboardingEnabled() && (options.id === 'main_win' || options.id === 'settingsWindowId')) {
+        win.webContents.on('did-finish-load', () => {
+            if (options.id === 'settingsWindowId') {
+                sendMasTourStep(1, 'done');
+                sendMasTourStep(2, 'active');
+            }
+            const trackerScript = options.id === 'main_win'
+                ? `(function() {
+                    if (window.__pragmaMasStepTracker) return;
+                    window.__pragmaMasStepTracker = true;
+                    const { ipcRenderer } = require('electron');
+                    document.addEventListener('click', (e) => {
+                        if (e.target && e.target.closest && e.target.closest('#bottom-titlebar-settings-icon')) {
+                            ipcRenderer.send('mas-tour-user-step', { step: 1, status: 'done' });
+                            ipcRenderer.send('mas-tour-user-step', { step: 2, status: 'active' });
+                        }
+                    }, true);
+                })()`
+                : `(function() {
+                    if (window.__pragmaMasStepTracker) return;
+                    window.__pragmaMasStepTracker = true;
+                    const { ipcRenderer } = require('electron');
+                    document.addEventListener('click', (e) => {
+                        const t = e.target;
+                        if (!t || !t.closest) return;
+                        if (t.closest('#addTab')) {
+                            ipcRenderer.send('mas-tour-user-step', { step: 1, status: 'done' });
+                            ipcRenderer.send('mas-tour-user-step', { step: 2, status: 'done' });
+                            ipcRenderer.send('mas-tour-user-step', { step: 3, status: 'active' });
+                        } else if (t.closest('#addRepoButton') || t.closest('#addServerRepoButton')) {
+                            ipcRenderer.send('mas-tour-user-step', { step: 1, status: 'done' });
+                            ipcRenderer.send('mas-tour-user-step', { step: 2, status: 'done' });
+                            ipcRenderer.send('mas-tour-user-step', { step: 3, status: 'done' });
+                        }
+                    }, true);
+                })()`;
+            win.webContents.executeJavaScript(trackerScript).catch(() => {});
+        });
+    }
 
     if (options.focus) {
         win.once('ready-to-show', () => {
@@ -612,10 +670,423 @@ ipcMain.handle('mas-get-sandbox-state', async () => {
     const sb = loadMasSandboxState();
     const bookmarkedPaths = Object.keys(sb.bookmarks);
     return {
-        isMas: Boolean(process.mas),
+        isMas: isMasOnboardingEnabled(),
+        repoCount: getConfiguredRepoCount(),
         bookmarks: bookmarkedPaths,
         uncoveredFolders: getUncoveredLocalRepoFolders(bookmarkedPaths)
     };
+});
+
+ipcMain.handle('mas-add-repo', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || undefined;
+    const result = await dialog.showOpenDialog(win, {
+        title: 'Select a Git Repository Folder',
+        buttonLabel: 'Add Repository',
+        properties: ['openDirectory'],
+        securityScopedBookmarks: Boolean(process.mas)
+    });
+    if (result.canceled || !result.filePaths || result.filePaths.length === 0) {
+        return { canceled: true };
+    }
+    const folderPath = path.resolve(result.filePaths[0]);
+    const bookmark = (result.bookmarks && result.bookmarks[0]) || null;
+
+    // Save bookmark before checking .git so the sandbox allows reading it
+    let hasBookmark = false;
+    if (process.mas && bookmark) {
+        hasBookmark = saveAndStartMasBookmark(folderPath, bookmark);
+    }
+
+    const gitDir = path.join(folderPath, '.git');
+    if (!fs.existsSync(gitDir)) {
+        const sb = loadMasSandboxState();
+        const bookmarkedPaths = Object.keys(sb.bookmarks);
+        return {
+            canceled: false,
+            ok: false,
+            error: `Not a git repository (no .git found in ${folderPath}). Use "Show me in Settings" to clone or initialize one.`,
+            bookmarks: bookmarkedPaths,
+            uncoveredFolders: getUncoveredLocalRepoFolders(bookmarkedPaths)
+        };
+    }
+
+    const mainWin = windowRegistry.get('main_win');
+    if (mainWin && !mainWin.isDestroyed() && mainWin.webContents) {
+        try {
+            await mainWin.webContents.executeJavaScript(
+                `(async () => { if (typeof window.addExistingRepo === 'function') { await window.addExistingRepo(${JSON.stringify(folderPath)}); return true; } return false; })()`
+            );
+        } catch (err) {
+            return {
+                canceled: false,
+                ok: false,
+                error: err && err.message ? err.message : String(err)
+            };
+        }
+    }
+
+    const sb = loadMasSandboxState();
+    const bookmarkedPaths = Object.keys(sb.bookmarks);
+    return {
+        canceled: false,
+        ok: true,
+        folderPath,
+        hasBookmark,
+        repoCount: getConfiguredRepoCount(),
+        bookmarks: bookmarkedPaths,
+        uncoveredFolders: getUncoveredLocalRepoFolders(bookmarkedPaths)
+    };
+});
+
+function buildSpotlightScript(selector, label, opts = {}) {
+    const pad = Number.isFinite(opts.pad) ? opts.pad : 8;
+    const durationMs = Number.isFinite(opts.durationMs) ? opts.durationMs : 1500;
+    const persistUntilClick = Boolean(opts.persistUntilClick);
+    const clickAfter = Boolean(opts.clickAfter);
+    const scrollIntoView = Boolean(opts.scrollIntoView);
+    const radius = Number.isFinite(opts.radius) ? opts.radius : 12;
+    const directOutline = Boolean(opts.directOutline);
+    const waitForTargetClick = Boolean(opts.waitForTargetClick);
+
+    if (directOutline) {
+        return `(function() {
+            return new Promise((resolve) => {
+                const target = document.querySelector(${JSON.stringify(selector)});
+                if (!target) {
+                    resolve('missing');
+                    return;
+                }
+
+                const prevBadge = document.getElementById('pragma-tour-badge');
+                if (prevBadge) prevBadge.remove();
+                const prevStyle = document.getElementById('pragma-tour-style');
+                if (prevStyle) prevStyle.remove();
+
+                const style = document.createElement('style');
+                style.id = 'pragma-tour-style';
+                style.textContent = \`
+                    @keyframes pragma-tour-outline-blink {
+                        0%   { outline-color: rgba(229, 57, 53, 0); box-shadow: 0 0 0 0 rgba(229, 57, 53, 0); }
+                        25%  { outline-color: rgba(229, 57, 53, 1); box-shadow: 0 0 0 6px rgba(229, 57, 53, 0.28); }
+                        50%  { outline-color: rgba(229, 57, 53, 0.12); box-shadow: 0 0 0 2px rgba(229, 57, 53, 0.08); }
+                        75%  { outline-color: rgba(229, 57, 53, 1); box-shadow: 0 0 0 6px rgba(229, 57, 53, 0.28); }
+                        100% { outline-color: rgba(229, 57, 53, 1); box-shadow: 0 0 0 6px rgba(229, 57, 53, 0.28); }
+                    }
+                    .pragma-tour-direct-target {
+                        outline: 3px solid #e53935 !important;
+                        outline-offset: 4px !important;
+                        border-radius: ${radius}px !important;
+                        animation: pragma-tour-outline-blink 1.1s ease-in-out 1 forwards !important;
+                    }
+                    #pragma-tour-badge {
+                        position: fixed;
+                        right: 8px;
+                        bottom: 36px;
+                        background: #e53935;
+                        color: #ffffff;
+                        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+                        font-size: 12px;
+                        font-weight: 600;
+                        padding: 4px 9px;
+                        border-radius: 999px;
+                        box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+                        pointer-events: none;
+                        z-index: 100000;
+                        white-space: nowrap;
+                    }
+                \`;
+                document.head.appendChild(style);
+                target.classList.add('pragma-tour-direct-target');
+
+                const badge = document.createElement('div');
+                badge.id = 'pragma-tour-badge';
+                badge.textContent = ${JSON.stringify(label)};
+                document.body.appendChild(badge);
+
+                let done = false;
+                const cleanup = (reason) => {
+                    if (done) return;
+                    done = true;
+                    if (autoTimer) clearTimeout(autoTimer);
+                    document.removeEventListener('mousedown', onDismiss, true);
+                    document.removeEventListener('click', onTargetClick, true);
+                    target.classList.remove('pragma-tour-direct-target');
+                    if (badge.parentNode) badge.remove();
+                    if (style.parentNode) style.remove();
+                    if (reason === 'next' && ${clickAfter}) {
+                        try { target.click(); } catch {}
+                    }
+                    resolve(reason);
+                };
+
+                const onTargetClick = (e) => {
+                    if (e.target && e.target.closest && e.target.closest(${JSON.stringify(selector)})) {
+                        cleanup('clicked');
+                    }
+                };
+                const onDismiss = (e) => {
+                    if (${waitForTargetClick}) {
+                        if (e.target && e.target.closest && e.target.closest(${JSON.stringify(selector)})) {
+                            cleanup('clicked');
+                        }
+                        return;
+                    }
+                    cleanup('dismissed');
+                };
+
+                let autoTimer = null;
+                if (${waitForTargetClick}) {
+                    document.addEventListener('click', onTargetClick, true);
+                } else {
+                    setTimeout(() => {
+                        document.addEventListener('mousedown', onDismiss, true);
+                    }, 180);
+                    if (!${persistUntilClick}) {
+                        autoTimer = setTimeout(() => cleanup('next'), ${durationMs});
+                    }
+                }
+            });
+        })()`;
+    }
+
+    return `(function() {
+        return new Promise((resolve) => {
+            const target = document.querySelector(${JSON.stringify(selector)});
+            if (!target) {
+                resolve('missing');
+                return;
+            }
+            if (${scrollIntoView}) {
+                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+
+            const prev = document.getElementById('pragma-tour-ring');
+            if (prev) prev.remove();
+            const prevBadge = document.getElementById('pragma-tour-badge');
+            if (prevBadge) prevBadge.remove();
+            const prevStyle = document.getElementById('pragma-tour-style');
+            if (prevStyle) prevStyle.remove();
+
+            const style = document.createElement('style');
+            style.id = 'pragma-tour-style';
+            style.textContent = \`
+                @keyframes pragma-tour-blink-twice {
+                    0%   { opacity: 0; transform: scale(1.06); }
+                    25%  { opacity: 1; transform: scale(1); }
+                    50%  { opacity: 0.12; transform: scale(1.02); }
+                    75%  { opacity: 1; transform: scale(1); }
+                    100% { opacity: 1; transform: scale(1); }
+                }
+                #pragma-tour-ring {
+                    position: fixed;
+                    box-sizing: border-box;
+                    margin: 0;
+                    padding: 0;
+                    border: 3px solid #e53935;
+                    border-radius: ${radius}px;
+                    box-shadow: 0 0 0 4px rgba(229, 57, 53, 0.24);
+                    transform-origin: center center;
+                    pointer-events: none;
+                    z-index: 99999;
+                    animation: pragma-tour-blink-twice 1.1s ease-in-out 1 forwards;
+                }
+                #pragma-tour-badge {
+                    position: fixed;
+                    background: #e53935;
+                    color: #ffffff;
+                    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+                    font-size: 12px;
+                    font-weight: 600;
+                    padding: 4px 9px;
+                    border-radius: 999px;
+                    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+                    pointer-events: none;
+                    z-index: 100000;
+                    white-space: nowrap;
+                }
+            \`;
+            document.head.appendChild(style);
+
+            const ring = document.createElement('div');
+            ring.id = 'pragma-tour-ring';
+            document.body.appendChild(ring);
+
+            const badge = document.createElement('div');
+            badge.id = 'pragma-tour-badge';
+            badge.textContent = ${JSON.stringify(label)};
+            document.body.appendChild(badge);
+
+            const positionAll = () => {
+                const r = target.getBoundingClientRect();
+                const width = Math.max(28, r.width + ${pad * 2});
+                const height = Math.max(28, r.height + ${pad * 2});
+                const cx = r.left + r.width / 2;
+                const cy = r.top + r.height / 2;
+                const left = Math.round(cx - width / 2);
+                const top = Math.round(cy - height / 2);
+                ring.style.left = left + 'px';
+                ring.style.top = top + 'px';
+                ring.style.width = width + 'px';
+                ring.style.height = height + 'px';
+
+                const bw = badge.offsetWidth || 160;
+                const bh = badge.offsetHeight || 24;
+                const badgeLeft = Math.min(Math.max(8, left), Math.max(8, window.innerWidth - bw - 8));
+                const aboveTop = top - bh - 8;
+                const badgeTop = aboveTop >= 6 ? aboveTop : Math.min(window.innerHeight - bh - 6, top + height + 8);
+                badge.style.left = badgeLeft + 'px';
+                badge.style.top = badgeTop + 'px';
+            };
+
+            positionAll();
+            const posTimer = setInterval(positionAll, 50);
+            const onMove = () => positionAll();
+            window.addEventListener('scroll', onMove, true);
+            window.addEventListener('resize', onMove);
+
+            let done = false;
+            const cleanup = (reason) => {
+                if (done) return;
+                done = true;
+                clearInterval(posTimer);
+                if (autoTimer) clearTimeout(autoTimer);
+                window.removeEventListener('scroll', onMove, true);
+                window.removeEventListener('resize', onMove);
+                document.removeEventListener('mousedown', onDismiss, true);
+                document.removeEventListener('click', onTargetClick, true);
+                if (ring.parentNode) ring.remove();
+                if (badge.parentNode) badge.remove();
+                if (style.parentNode) style.remove();
+                if (reason === 'next' && ${clickAfter}) {
+                    try { target.click(); } catch {}
+                }
+                resolve(reason);
+            };
+
+            const onTargetClick = (e) => {
+                if (e.target && e.target.closest && e.target.closest(${JSON.stringify(selector)})) {
+                    cleanup('clicked');
+                }
+            };
+            const onDismiss = () => cleanup('dismissed');
+
+            let autoTimer = null;
+            if (${waitForTargetClick}) {
+                document.addEventListener('click', onTargetClick, true);
+            } else {
+                setTimeout(() => {
+                    document.addEventListener('mousedown', onDismiss, true);
+                }, 180);
+                if (!${persistUntilClick}) {
+                    autoTimer = setTimeout(() => cleanup('next'), ${durationMs});
+                }
+            }
+        });
+    })()`;
+}
+
+function waitForSettingsWindow(mainWin, timeoutMs = 4000) {
+    return new Promise((resolve) => {
+        const existing = windowRegistry.get('settingsWindowId');
+        if (existing && !existing.isDestroyed()) {
+            if (existing.webContents.isLoading()) {
+                existing.webContents.once('did-finish-load', () => setTimeout(() => resolve(existing), 250));
+            } else {
+                resolve(existing);
+            }
+            return;
+        }
+        mainWin.webContents.executeJavaScript('window.showSettings && window.showSettings()').catch(() => {});
+        const started = Date.now();
+        const poll = setInterval(() => {
+            const sw = windowRegistry.get('settingsWindowId');
+            if (sw && !sw.isDestroyed()) {
+                clearInterval(poll);
+                if (sw.webContents.isLoading()) {
+                    sw.webContents.once('did-finish-load', () => setTimeout(() => resolve(sw), 250));
+                } else {
+                    setTimeout(() => resolve(sw), 250);
+                }
+            } else if (Date.now() - started >= timeoutMs) {
+                clearInterval(poll);
+                resolve(null);
+            }
+        }, 80);
+    });
+}
+
+function sendMasTourStep(step, status) {
+    const onboardingWin = windowRegistry.get('mas_onboarding_win');
+    if (onboardingWin && !onboardingWin.isDestroyed() && onboardingWin.webContents) {
+        onboardingWin.webContents.send('mas-tour-step', { step, status });
+    }
+}
+
+ipcMain.on('mas-tour-user-step', (_event, payload) => {
+    if (!payload || typeof payload.step !== 'number') return;
+    sendMasTourStep(payload.step, payload.status || '');
+});
+
+ipcMain.handle('mas-guide-add-repo', async () => {
+    const mainWin = windowRegistry.get('main_win');
+    if (!mainWin || mainWin.isDestroyed() || !mainWin.webContents) return false;
+
+    // Step 1: Main window -> Settings gear icon
+    sendMasTourStep(1, 'active');
+    mainWin.show();
+    mainWin.focus();
+    const step1 = await mainWin.webContents.executeJavaScript(
+        buildSpotlightScript('#bottom-titlebar-settings-icon', '1/3  Click Settings', {
+            directOutline: true,
+            waitForTargetClick: true,
+            radius: 999
+        })
+    ).catch(() => 'missing');
+    if (step1 === 'dismissed') {
+        sendMasTourStep(1, '');
+        return true;
+    }
+    sendMasTourStep(1, 'done');
+
+    // Open Settings window and wait for it to finish loading
+    const settingsWin = await waitForSettingsWindow(mainWin);
+    if (!settingsWin || settingsWin.isDestroyed()) return false;
+    settingsWin.show();
+    settingsWin.focus();
+
+    // Quietly ensure the Repository tab is selected (no separate tour step)
+    await settingsWin.webContents.executeJavaScript(
+        `(function() { const t = document.querySelector('.tab-button[data-id="foldableDiv1"]'); if (t && !t.classList.contains('active')) t.click(); })()`
+    ).catch(() => {});
+
+    // Step 2: Settings -> Add Repo sub-tab (stays highlighted until user clicks Add Repo)
+    sendMasTourStep(2, 'active');
+    const step2 = await settingsWin.webContents.executeJavaScript(
+        buildSpotlightScript('#addTab', '2/3  Click Add Repo', {
+            pad: 6,
+            radius: 10,
+            waitForTargetClick: true
+        })
+    ).catch(() => 'missing');
+    if (step2 === 'dismissed' || step2 === 'missing' || settingsWin.isDestroyed()) {
+        if (step2 === 'dismissed') sendMasTourStep(2, '');
+        return true;
+    }
+    sendMasTourStep(2, 'done');
+
+    // Step 3: Settings -> Add Repo controls (scroll into view, blink twice, stay until click;
+    // step 3 is marked done by the click tracker only when the Add button is clicked)
+    sendMasTourStep(3, 'active');
+    await settingsWin.webContents.executeJavaScript(
+        buildSpotlightScript('#addDiv .toolTable', '3/3  Click Get Folder, then Add', {
+            pad: 10,
+            radius: 14,
+            scrollIntoView: true,
+            persistUntilClick: true
+        })
+    ).catch(() => 'missing');
+
+    return true;
 });
 
 ipcMain.handle('mas-save-bookmark', async (_event, { folderPath, bookmark }) => {
@@ -756,11 +1227,12 @@ app.whenReady().then(() => {
         icon: pkgWin.icon || './images/icon.png'
     });
 
-    if (process.mas) {
+    if (isMasOnboardingEnabled()) {
         const sb = loadMasSandboxState();
-        if (Object.keys(sb.bookmarks).length === 0) {
-            mainWin.once('ready-to-show', () => {
-                setTimeout(() => openMasOnboardingWindow(), 400);
+        const forceTest = process.env.PRAGMA_TEST_MAS_ONBOARDING === '1';
+        if (forceTest || Object.keys(sb.bookmarks).length === 0 || getConfiguredRepoCount() === 0) {
+            mainWin.webContents.once('did-finish-load', () => {
+                setTimeout(() => openMasOnboardingWindow(), 500);
             });
         }
     }
