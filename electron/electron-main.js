@@ -55,12 +55,11 @@ function loadMasSandboxState() {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
             return {
-                bookmarks: (parsed.bookmarks && typeof parsed.bookmarks === 'object') ? parsed.bookmarks : {},
-                dismissed: Boolean(parsed.dismissed)
+                bookmarks: (parsed.bookmarks && typeof parsed.bookmarks === 'object') ? parsed.bookmarks : {}
             };
         }
     } catch {}
-    return { bookmarks: {}, dismissed: false };
+    return { bookmarks: {} };
 }
 
 function saveMasSandboxState(stateObj) {
@@ -68,8 +67,7 @@ function saveMasSandboxState(stateObj) {
         const filePath = getMasSandboxStateFile();
         fs.mkdirSync(path.dirname(filePath), { recursive: true });
         fs.writeFileSync(filePath, JSON.stringify({
-            bookmarks: (stateObj && stateObj.bookmarks) || {},
-            dismissed: Boolean(stateObj && stateObj.dismissed)
+            bookmarks: (stateObj && stateObj.bookmarks) || {}
         }, null, 2), 'utf8');
     } catch (err) {
         console.error('[electron-main] Failed to save mas-sandbox.json:', err && err.message ? err.message : err);
@@ -616,16 +614,8 @@ ipcMain.handle('mas-get-sandbox-state', async () => {
     return {
         isMas: Boolean(process.mas),
         bookmarks: bookmarkedPaths,
-        dismissed: sb.dismissed,
         uncoveredFolders: getUncoveredLocalRepoFolders(bookmarkedPaths)
     };
-});
-
-ipcMain.handle('mas-set-onboarding-dismissed', async (_event, dismissed) => {
-    const sb = loadMasSandboxState();
-    sb.dismissed = Boolean(dismissed);
-    saveMasSandboxState(sb);
-    return true;
 });
 
 ipcMain.handle('mas-save-bookmark', async (_event, { folderPath, bookmark }) => {
@@ -768,7 +758,7 @@ app.whenReady().then(() => {
 
     if (process.mas) {
         const sb = loadMasSandboxState();
-        if (!sb.dismissed && Object.keys(sb.bookmarks).length === 0) {
+        if (Object.keys(sb.bookmarks).length === 0) {
             mainWin.once('ready-to-show', () => {
                 setTimeout(() => openMasOnboardingWindow(), 400);
             });

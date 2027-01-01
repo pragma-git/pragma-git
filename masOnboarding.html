@@ -152,16 +152,8 @@
             padding-top: 10px;
             display: flex;
             align-items: center;
-            justify-content: space-between;
+            justify-content: flex-end;
             gap: 12px;
-        }
-        .checkbox-label {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            font-size: 12px;
-            opacity: 0.85;
-            cursor: pointer;
         }
     </style>
 </head>
@@ -193,10 +185,6 @@
     </div>
 
     <div class="footer">
-        <label class="checkbox-label">
-            <input type="checkbox" id="chk-show-on-startup" checked />
-            Show on startup until folders are added
-        </label>
         <button id="btn-done" class="primary">Done</button>
     </div>
 

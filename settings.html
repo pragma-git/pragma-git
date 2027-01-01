@@ -745,6 +745,11 @@
             
             
             <div class="content" id="foldableDiv2" style="display:none;">  <!--  SOFTWARE SETTINGS tab -->             
+
+                <div id="masFolderAccessRow" style="display: none; margin-bottom: 14px;">
+                    <h3>Folder Access (Mac App Store)</h3>
+                    <button type="button" class="smallButton" onclick="require('electron').ipcRenderer.invoke('mas-open-onboarding')">Folder Access &amp; Import Settings...</button>
+                </div>
                     
                 <h3>Visual</h3>  
                 
@@ -900,9 +905,6 @@
                                     <label style="margin-left: 8px; cursor: pointer;">
                                         <input type="radio" name="editorModeMas" id="editorModeSystem" value="system" onChange="_callback('editorModeMas', this)"> System editor
                                     </label>
-                                </div>
-                                <div id="masFolderAccessRow" style="display: none; margin-top: 8px; font-size: 9pt;">
-                                    <button type="button" class="smallButton" onclick="require('electron').ipcRenderer.invoke('mas-open-onboarding')">Folder Access &amp; Import Settings...</button>
                                 </div>
                             </td>
                         </tr>

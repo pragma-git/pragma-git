@@ -100,12 +100,6 @@ async function init() {
     renderBookmarks(state.bookmarks);
     renderUncovered(state.uncoveredFolders);
 
-    const chkStartup = document.getElementById('chk-show-on-startup');
-    chkStartup.checked = !state.dismissed;
-    chkStartup.addEventListener('change', async () => {
-        await ipcRenderer.invoke('mas-set-onboarding-dismissed', !chkStartup.checked);
-    });
-
     document.getElementById('btn-grant-folder').addEventListener('click', async () => {
         const res = await ipcRenderer.invoke('mas-grant-folder-access', {
             title: 'Select Repository or Projects Folder'
@@ -135,7 +129,6 @@ async function init() {
     });
 
     document.getElementById('btn-done').addEventListener('click', async () => {
-        await ipcRenderer.invoke('mas-set-onboarding-dismissed', !chkStartup.checked);
         if (shouldReloadMain) {
             await ipcRenderer.invoke('mas-reload-main');
         }

@@ -4393,9 +4393,13 @@ async function _setMode( inputModeName){
             setButtonText();// Set button
             document.getElementById('store-button').disabled = true;
             textOutput.value = "";
-            textOutput.placeholder = "Get started by " + os.EOL 
-               + "- dropping a folder onto this window, or " + os.EOL 
-               + "- cloning a repository (settings, lower right corner)";    
+            textOutput.placeholder = process.mas
+               ? "Get started by " + os.EOL 
+                 + "- granting folder access / importing settings, or " + os.EOL 
+                 + "- adding or cloning a repository (settings, lower right corner)"
+               : "Get started by " + os.EOL 
+                 + "- dropping a folder onto this window, or " + os.EOL 
+                 + "- cloning a repository (settings, lower right corner)";    
             textOutput.readOnly = true;
             writeTextOutput(textOutput);
             
