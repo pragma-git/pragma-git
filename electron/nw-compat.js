@@ -1168,11 +1168,7 @@ window.addEventListener('DOMContentLoaded', () => {
         if (target && target.tagName === 'INPUT' && target.type === 'file' && target.hasAttribute('nwdirectory')) {
             e.preventDefault();
             e.stopPropagation();
-            const chosen = remote.dialog.showOpenDialogSync(remote.getCurrentWindow(), {
-                properties: ['openDirectory']
-            });
-            if (chosen && chosen.length > 0) {
-                const folderPath = chosen[0];
+            const applyChosenFolder = (folderPath) => {
                 try {
                     Object.defineProperty(target, 'value', {
                         configurable: true,
@@ -1184,6 +1180,33 @@ window.addEventListener('DOMContentLoaded', () => {
                     });
                 } catch {}
                 target.dispatchEvent(new Event('change', { bubbles: true }));
+            };
+
+            if (process.mas) {
+                remote.dialog.showOpenDialog(remote.getCurrentWindow(), {
+                    properties: ['openDirectory'],
+                    securityScopedBookmarks: true
+                }).then((result) => {
+                    if (!result || result.canceled || !result.filePaths || result.filePaths.length === 0) return;
+                    const folderPath = result.filePaths[0];
+                    const bookmark = (result.bookmarks && result.bookmarks[0]) || null;
+                    if (bookmark) {
+                        ipcRenderer.invoke('mas-save-bookmark', { folderPath, bookmark })
+                            .catch(() => {})
+                            .finally(() => applyChosenFolder(folderPath));
+                    } else {
+                        applyChosenFolder(folderPath);
+                    }
+                }).catch((err) => {
+                    console.warn('[nw-compat] MAS folder picker failed:', err);
+                });
+            } else {
+                const chosen = remote.dialog.showOpenDialogSync(remote.getCurrentWindow(), {
+                    properties: ['openDirectory']
+                });
+                if (chosen && chosen.length > 0) {
+                    applyChosenFolder(chosen[0]);
+                }
             }
         }
     }, true);

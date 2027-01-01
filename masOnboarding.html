@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Pragma-git — Folder Access &amp; Setup</title>
+    <link rel="stylesheet" type="text/css" href="color_styles.css" />
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            margin: 0;
+            padding: 18px 20px 16px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            font-size: 13px;
+            line-height: 1.45;
+            background: var(--window-background, #f5f5f7);
+            color: var(--text-color, #1d1d1f);
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            user-select: none;
+        }
+        body.dark {
+            background: #1e1e1e;
+            color: #e6e6e6;
+        }
+        h1 {
+            margin: 0 0 6px;
+            font-size: 17px;
+            font-weight: 600;
+        }
+        .subtitle {
+            margin: 0 0 14px;
+            font-size: 12.5px;
+            opacity: 0.85;
+        }
+        .card {
+            background: rgba(128, 128, 128, 0.08);
+            border: 1px solid rgba(128, 128, 128, 0.25);
+            border-radius: 8px;
+            padding: 12px 14px;
+            margin-bottom: 12px;
+        }
+        body.dark .card {
+            background: rgba(255, 255, 255, 0.05);
+            border-color: rgba(255, 255, 255, 0.14);
+        }
+        .card h2 {
+            margin: 0 0 6px;
+            font-size: 13.5px;
+            font-weight: 600;
+        }
+        .card p {
+            margin: 0 0 10px;
+            font-size: 12px;
+            opacity: 0.85;
+        }
+        .tip {
+            margin-top: 8px;
+            font-size: 11.5px;
+            opacity: 0.72;
+        }
+        .list {
+            margin: 8px 0 0;
+            padding: 0;
+            list-style: none;
+            max-height: 120px;
+            overflow-y: auto;
+        }
+        .list li {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 4px 8px;
+            margin-bottom: 4px;
+            border-radius: 5px;
+            background: rgba(128, 128, 128, 0.1);
+            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-size: 11.5px;
+            word-break: break-all;
+            user-select: text;
+        }
+        .empty {
+            font-size: 12px;
+            opacity: 0.65;
+            font-style: italic;
+            margin-top: 6px;
+        }
+        button {
+            appearance: none;
+            border: 1px solid rgba(128, 128, 128, 0.35);
+            background: rgba(128, 128, 128, 0.14);
+            color: inherit;
+            border-radius: 6px;
+            padding: 6px 12px;
+            font-size: 12.5px;
+            font-weight: 500;
+            cursor: pointer;
+        }
+        button:hover {
+            background: rgba(128, 128, 128, 0.24);
+        }
+        button.primary {
+            background: #0a66c2;
+            border-color: #0a66c2;
+            color: #ffffff;
+        }
+        button.primary:hover {
+            background: #0855a1;
+        }
+        button.small {
+            padding: 3px 8px;
+            font-size: 11px;
+            flex-shrink: 0;
+        }
+        .status {
+            margin-top: 8px;
+            font-size: 12px;
+            min-height: 16px;
+        }
+        .status.ok {
+            color: #2e8b57;
+        }
+        body.dark .status.ok {
+            color: #63c78a;
+        }
+        .status.err {
+            color: #c62828;
+        }
+        body.dark .status.err {
+            color: #ef6c6c;
+        }
+        .uncovered-box {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(128, 128, 128, 0.2);
+            display: none;
+        }
+        .uncovered-title {
+            font-size: 11.5px;
+            font-weight: 600;
+            margin-bottom: 4px;
+            color: #b45309;
+        }
+        body.dark .uncovered-title {
+            color: #fbbf24;
+        }
+        .footer {
+            margin-top: auto;
+            padding-top: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            opacity: 0.85;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body class="light">
+    <h1>Welcome to Pragma-git</h1>
+    <p class="subtitle">
+        Mac App Store builds run inside the macOS App Sandbox. Grant one-time access
+        to your repository folders so Pragma-git can open them across restarts.
+    </p>
+
+    <div class="card">
+        <h2>1. Grant Folder Access</h2>
+        <p>Choose a folder containing your git repositories (or individual repo folders).</p>
+        <button id="btn-grant-folder" class="primary">Grant Folder Access...</button>
+        <div class="tip">Tip: Selecting a parent folder (e.g. <code>~/Documents/Projects</code>) unlocks every repository inside it.</div>
+        <div id="bookmarks-empty" class="empty">No folders authorized yet.</div>
+        <ul id="bookmarks-list" class="list"></ul>
+    </div>
+
+    <div class="card">
+        <h2>2. Import Existing Settings (optional)</h2>
+        <p>If you already use Pragma-git outside the Mac App Store, import your <code>~/.Pragma-git/settings.json</code>.</p>
+        <button id="btn-import-settings">Import settings.json...</button>
+        <div id="import-status" class="status"></div>
+        <div id="uncovered-box" class="uncovered-box">
+            <div class="uncovered-title">Local repositories still needing folder permission:</div>
+            <ul id="uncovered-list" class="list"></ul>
+        </div>
+    </div>
+
+    <div class="footer">
+        <label class="checkbox-label">
+            <input type="checkbox" id="chk-show-on-startup" checked />
+            Show on startup until folders are added
+        </label>
+        <button id="btn-done" class="primary">Done</button>
+    </div>
+
+    <script src="masOnboarding.js"></script>
+</body>
+</html>

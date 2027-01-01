@@ -8,3 +8,5 @@ pragma-git.geany
 .aider*
 dist
 make_binaries/assets-mac/appstore-build/included_software_to_bundle/
+make_binaries/assets-mac/appstore-build/*.provisionprofile
+make_binaries/assets-mac/appstore-build/*.mobileprovision

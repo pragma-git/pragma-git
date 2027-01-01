@@ -16,6 +16,11 @@
 # Options:
 #   --mac              Build macOS arm64 + x64 DMG (default)
 #   --mas              Build Mac App Store (MAS) package with bundled git + git-lfs
+#   --mas-dev          Build development-signed sandboxed MAS app for local testing
+#   --provisioning-profile <path>
+#                      Path to .provisionprofile for --mas-dev / --mas
+#                      (auto-detects make_binaries/assets-mac/appstore-build/*.provisionprofile
+#                       for --mas-dev, or reads MAS_PROVISIONING_PROFILE env var)
 #   --arm64            Build macOS/MAS arm64 only
 #   --x64              Build macOS/MAS x64 only
 #   --win              Build Windows x64 NSIS installer
@@ -25,11 +30,22 @@
 #   --version X.Y.Z    Override app version (default: package.json version)
 #   -h, --help, /?     Show this help text and exit
 #
+# --mas-dev vs --mas:
+#   Both enforce the real macOS App Sandbox and Keychain behavior.
+#   --mas-dev  Local testing: signs with "Apple Development" cert + a macOS App
+#              Development provisioning profile (e.g. wildcard + Mac UDID).
+#              Outputs a sandboxed .app you can open directly on your Mac.
+#   --mas      App Store submission: signs with "Apple Distribution" +
+#              "Mac Installer Distribution" certs and a Mac App Store profile
+#              (explicit App ID). Outputs a signed .pkg for App Store Connect.
+#
 # Examples:
 #   ./build-electron --unsigned --arm64       Quick local Apple Silicon test DMG
 #   ./build-electron                          Signed & notarized macOS arm64 + x64
 #   ./build-electron --mas --arm64            Mac App Store arm64 build (bundled git + lfs)
 #   ./build-electron --mas --unsigned --arm64 Unsigned MAS test build with bundled git + lfs
+#   ./build-electron --mas-dev --arm64 --provisioning-profile /path/to/profile.provisionprofile
+#                                             Development-signed sandboxed MAS test build
 #   ./build-electron --win                    Windows x64 NSIS installer
 #   ./build-electron --linux                  Linux x64 .deb and .rpm
 #   ./build-electron --version 2.3.0          Build with explicit version number
@@ -41,6 +57,7 @@ set -o pipefail
 
 # App signing and notarization (matches make_binaries/build)
 DEV_ID_CERT="Developer ID Application: HAKAN JAN ERIK AXELSSON (BV7CXXA5MP)"
+APPLE_DEV_CERT="Apple Development: axelsson.jan@gmail.com (VQC4G6X422)"
 KEY_CHAIN_PROFILE="jans-notary-profile"
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -50,11 +67,13 @@ OUTPUT_DIR="$REPO_ROOT/../dist-electron"
 
 BUILD_MAC=false
 BUILD_MAS=false
+BUILD_MAS_DEV=false
 BUILD_WIN=false
 BUILD_LINUX=false
 MAC_ARCH_FLAGS=()
 UNSIGNED=false
 VERSION_OVERRIDE=""
+PROVISIONING_PROFILE="${MAS_PROVISIONING_PROFILE:-}"
 
 # Parse arguments
 while [ $# -gt 0 ]; do
@@ -64,6 +83,17 @@ while [ $# -gt 0 ]; do
             ;;
         --mas)
             BUILD_MAS=true
+            ;;
+        --mas-dev)
+            BUILD_MAS_DEV=true
+            ;;
+        --provisioning-profile)
+            shift
+            if [ -z "$1" ]; then
+                echo "Error: --provisioning-profile requires a path"
+                exit 1
+            fi
+            PROVISIONING_PROFILE="$1"
             ;;
         --arm64)
             MAC_ARCH_FLAGS+=(--arm64)
@@ -102,9 +132,9 @@ while [ $# -gt 0 ]; do
 done
 
 # Default target: macOS (arm64 + x64)
-if ! $BUILD_MAC && ! $BUILD_MAS && ! $BUILD_WIN && ! $BUILD_LINUX; then
+if ! $BUILD_MAC && ! $BUILD_MAS && ! $BUILD_MAS_DEV && ! $BUILD_WIN && ! $BUILD_LINUX; then
     BUILD_MAC=true
-elif ! $BUILD_MAC && ! $BUILD_MAS && [ ${#MAC_ARCH_FLAGS[@]} -gt 0 ]; then
+elif ! $BUILD_MAC && ! $BUILD_MAS && ! $BUILD_MAS_DEV && [ ${#MAC_ARCH_FLAGS[@]} -gt 0 ]; then
     BUILD_MAC=true
 fi
 
@@ -355,7 +385,7 @@ echo "Repository : $REPO_ROOT"
 echo "Config     : $CONFIG_FILE"
 echo "Output dir : $OUTPUT_DIR"
 echo "Version    : $VERSION"
-echo "Targets    : mac=$BUILD_MAC mas=$BUILD_MAS win=$BUILD_WIN linux=$BUILD_LINUX unsigned=$UNSIGNED"
+echo "Targets    : mac=$BUILD_MAC mas=$BUILD_MAS mas-dev=$BUILD_MAS_DEV win=$BUILD_WIN linux=$BUILD_LINUX unsigned=$UNSIGNED"
 
 # Ensure helper scripts keep executable bits before packaging
 chmod a+x "$REPO_ROOT/pragma-merge" "$REPO_ROOT/pragma-askpass" 2>/dev/null || true
@@ -379,12 +409,27 @@ if $UNSIGNED; then
     )
     export CSC_IDENTITY_AUTO_DISCOVERY=false
     unset CSC_NAME APPLE_KEYCHAIN_PROFILE
+elif $BUILD_MAS_DEV && ! $BUILD_MAC && ! $BUILD_MAS; then
+    echo "Signing    : $APPLE_DEV_CERT (mas-dev)"
+    unset CSC_IDENTITY_AUTO_DISCOVERY APPLE_KEYCHAIN_PROFILE
+    export CSC_NAME="${APPLE_DEV_CERT#Apple Development: }"
+elif $BUILD_MAS && ! $BUILD_MAC; then
+    echo "Signing    : auto-discover Apple Distribution / 3rd Party Mac Developer Application (mas)"
+    unset CSC_IDENTITY_AUTO_DISCOVERY CSC_NAME APPLE_KEYCHAIN_PROFILE
 else
     echo "Signing    : $DEV_ID_CERT"
     echo "Notary     : keychain profile '$KEY_CHAIN_PROFILE'"
     unset CSC_IDENTITY_AUTO_DISCOVERY
     export CSC_NAME="${DEV_ID_CERT#Developer ID Application: }"
     export APPLE_KEYCHAIN_PROFILE="$KEY_CHAIN_PROFILE"
+fi
+
+if [ -n "$PROVISIONING_PROFILE" ]; then
+    if [ ! -f "$PROVISIONING_PROFILE" ]; then
+        echo "Error: Provisioning profile not found: $PROVISIONING_PROFILE"
+        exit 1
+    fi
+    echo "Profile    : $PROVISIONING_PROFILE"
 fi
 
 if $BUILD_MAC && ! command -v create-dmg >/dev/null 2>&1; then
@@ -488,10 +533,14 @@ if $BUILD_MAC; then
     record_step "$MAC_EXIT" "macOS DMG build ($VERSION)"
 fi
 
-if $BUILD_MAS; then
+if $BUILD_MAS || $BUILD_MAS_DEV; then
     echo ""
     echo "============================"
-    echo "BUILD MAC APP STORE (ELECTRON)"
+    if $BUILD_MAS_DEV; then
+        echo "BUILD MAC APP STORE DEV (ELECTRON)"
+    else
+        echo "BUILD MAC APP STORE (ELECTRON)"
+    fi
     echo "============================"
     MAS_BUNDLE_DIR="$REPO_ROOT/make_binaries/assets-mac/appstore-build/included_software_to_bundle"
     MAS_ARCHES=()
@@ -545,11 +594,39 @@ if $BUILD_MAS; then
     if ! $MAS_TOOLS_OK; then
         MAS_EXIT=1
     else
-        "$ELECTRON_BUILDER" --mac mas "${MAS_ARCH_ARGS[@]}" "${COMMON_ARGS[@]}"
-        MAS_EXIT=$?
+        if $BUILD_MAS; then
+            MAS_ARGS=("${COMMON_ARGS[@]}")
+            [ -n "$PROVISIONING_PROFILE" ] && MAS_ARGS+=("-c.mas.provisioningProfile=$PROVISIONING_PROFILE")
+            "$ELECTRON_BUILDER" --mac mas "${MAS_ARCH_ARGS[@]}" "${MAS_ARGS[@]}"
+            MAS_EXIT=$?
+            [ "$MAS_EXIT" -ne 0 ] && OVERALL_EXIT=$MAS_EXIT
+            record_step "$MAS_EXIT" "Pragma-git Mac App Store build ($VERSION)"
+        fi
+        if $BUILD_MAS_DEV; then
+            MAS_DEV_ARGS=("${COMMON_ARGS[@]}")
+            if [ -z "$PROVISIONING_PROFILE" ]; then
+                AUTO_PROFILE="$(find "$REPO_ROOT/make_binaries/assets-mac/appstore-build" -maxdepth 1 -name '*.provisionprofile' -type f | head -n 1)"
+                if [ -n "$AUTO_PROFILE" ]; then
+                    PROVISIONING_PROFILE="$AUTO_PROFILE"
+                    echo "Auto-detected profile: $PROVISIONING_PROFILE"
+                fi
+            fi
+            if [ -n "$PROVISIONING_PROFILE" ]; then
+                MAS_DEV_ARGS+=("-c.masDev.provisioningProfile=$PROVISIONING_PROFILE")
+            elif ! $UNSIGNED; then
+                echo "Error: --mas-dev requires a .provisionprofile in make_binaries/assets-mac/appstore-build/ (or pass --provisioning-profile <path>)." >&2
+                MAS_EXIT=1
+                OVERALL_EXIT=1
+                record_step 1 "Pragma-git Mac App Store dev build ($VERSION)"
+            fi
+            if [ "$MAS_EXIT" -eq 0 ]; then
+                "$ELECTRON_BUILDER" --mac mas-dev "${MAS_ARCH_ARGS[@]}" "${MAS_DEV_ARGS[@]}"
+                MAS_EXIT=$?
+                [ "$MAS_EXIT" -ne 0 ] && OVERALL_EXIT=$MAS_EXIT
+                record_step "$MAS_EXIT" "Pragma-git Mac App Store dev build ($VERSION)"
+            fi
+        fi
     fi
-    [ "$MAS_EXIT" -ne 0 ] && OVERALL_EXIT=$MAS_EXIT
-    record_step "$MAS_EXIT" "Pragma-git Mac App Store build ($VERSION)"
 fi
 
 if $BUILD_WIN; then

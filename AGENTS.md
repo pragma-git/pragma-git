@@ -6,33 +6,25 @@ Den innehåller instruktioner för arkitektur, byggkommandon, tester och regler 
 ## Agent Rules / AI Context
 - AT THE START OF A SESSION (or after a chat clear), your very first action MUST be to read `.agents/context_checkpoint.md` to load the current workspace state. Do not make assumptions before reading this file.
 - You MUST automatically update the context checkpoint file at `.agents/context_checkpoint.md` in the workspace at the end of each response, eller närhelst koden ändras, för att upprätthålla en källa till sanning för kodbasens kontext.
-- **Keep Checkpoint Compact & Pruned:** Håll `.agents/context_checkpoint.md` koncis och slimmad (idealt < 5 KB / ~1 000 tokens). Spara endast aktiv tech stack, kärnarkitektur, aktuell uppgiftsstatus och öppna/kritiska problem. Arkivera eller ta bort detaljerade historiska buggloggar, utredningar och CI-körnings-ID:n som redan är lösta och committade till Git. Vid `/compact` eller byte av uppgift skall filen aktivt rensas på föråldrad historik.
+- **Keep Checkpoint Active-Only & Pruned:**
+  - **No duplication of architecture:** Long-term architecture lives exclusively in `## Arkitektur` in `AGENTS.md` (no hard line cap — keep one concise bullet per subsystem as the repo grows). Do NOT duplicate architecture descriptions in `.agents/context_checkpoint.md`.
+  - **Hard rule on staleness:** `.agents/context_checkpoint.md` must ONLY contain active/uncommitted work, open bugs/blockers, and next steps. Once a task or bug fix is completed and committed to Git, **delete** its entry instead of keeping a summary (`git log` is the history). Never keep historical bug logs, resolved investigations, or CI run IDs in the checkpoint.
+  - **Soft size target:** Aim for `≤ 60 lines / < 4 KB` in `.agents/context_checkpoint.md`. If genuinely active work-in-progress exceeds this, keep the active context intact rather than silently truncating it, and flag it to be pruned once committed.
+  - Actively prune stale entries during `/compact` or when switching tasks.
 - **Architecture Updates in AGENTS.md:** Närhelst en större komponent, subsystem eller arkitekturmönster läggs till, refaktoreras eller avvecklas (t.ex. byte från WSL till `ssh2`-pool, nya testramverk eller centrala moduler), MÅSTE agenten i samma tur uppdatera avsnittet `## Arkitektur` i `AGENTS.md` så att arkitekturbeskrivningen alltid förblir uppdaterad och fullständig.
 - **Git Commits:** The agent MUST NEVER run `git commit` on its own. Always prepare, edit, and test changes in the working tree, and wait for the user to explicitly request a commit or ask for a commit message.
 - **Atomic Commits with Documentation:** When modifying code or tests together with `.agents/context_checkpoint.md` or any other documentation, ALWAYS stage both the code/test changes and the documentation together for the commit. Never make separate standalone commits for context checkpoint/documentation updates unless only documentation was changed.
 
-Checkpoint-filen `.agents/context_checkpoint.md` måste följa denna detaljerade mall:
+Checkpoint-filen `.agents/context_checkpoint.md` måste följa denna slimmade mall:
 
 ```markdown
-### 🛠️ Tech Stack
-* **Runtime & Framework**: ...
-* **Core Libraries**: ...
-* **Packaging & Signing**: ...
+### 📋 Active Work & Uncommitted Changes
+* **Task Description**: Current state, modified files, next concrete step.
 
 ---
 
-### 🏛️ Architecture & Files
-* **Component Name**: Description ([File](file:///path/to/File))
-
----
-
-### 📋 Current Status & Tasks
-* **Task Description**: Current state, details, etc.
-
----
-
-### 🐛 Open / Historical Bugs
-* **Bug**: Description and remediation.
+### 🐛 Open Bugs & Blockers
+* **Bug**: Active issue and current status. (Delete once fixed and committed.)
 ```
 Se till att redigera/uppdatera `.agents/context_checkpoint.md` med filredigeringsverktygen närhelst ändringar görs under sessionen.
 
@@ -47,6 +39,7 @@ Se till att redigera/uppdatera `.agents/context_checkpoint.md` med filredigering
 * **Diff & Merge Engine**: `merge/pragma-merge.js`, `merge/pragma-merge_iframe.html` och `pragma-merge` sköter 2-vägs/3-vägs interaktiv diff och merge mot lokala och virtuella remote SSH-filer.
 * **SSH Connection Pool & Folder Integration**: `ssh_folder/ssh-connection-pool.js` tillhandahåller en plattformsoberoende, persistent `ssh2`-anslutningspool (SSH + SFTP-multiplexing samt interaktiva PTY-shell via `openShell()` på macOS, Linux och Windows utan WSL-beroende, med `~/.ssh/config`-stöd via `ssh-config`, ren JS ED25519-nyckelgenerering och nyckeldistribution). `ssh_folder/ssh-folder-lib.js` exponerar fil-/mappoperationer (`fs_existsSync`, `fs_mkdir`, `sshGet`, `sshPut`, `sshPutSimple`, `sshLs`, `sshTestLogin`) samt Git Bash-upplösning på Windows.
 * **Built-in SSH Terminal**: `sshTerminal.html` och `sshTerminal.js` tillhandahåller en inbyggd, macOS Terminal-inspirerad SSH-terminal (ren JS via `@xterm/xterm` + `@xterm/addon-fit` kopplad till `ssh-connection-pool.js` `openShell()`, med ANSI-färger, ljust/mörkt tema och automatisk `cd` till repo-mappen) som fungerar i både Electron/MAS-sandlådan och NW.js utan `osascript` eller `node-pty`.
+* **MAS Onboarding & Security-Scoped Bookmarks**: `masOnboarding.html` och `masOnboarding.js` samt IPC-hanterare i `electron/electron-main.js` hanterar ihållande macOS App Sandbox-mappbehörigheter (`securityScopedBookmarks` i `userData/mas-sandbox.json`) och valfri import av befintlig `settings.json` för `mas`/`mas-dev`-byggen.
 * **Git Provider APIs**: `apis_github_and_others/` tillhandahåller abstraktionslager mot GitHub, GitLab och Bitbucket REST APIs med commit CI-statusfrågor och persistent 2-stegs cache.
 * **Automatiserade tester (Headless/CLI)**: `automated-tests/` innehåller master-testkörningssviten `_run_tests` med 7 icke-GUI-kategorier (SSH, Utils, Git Client, Credentials, Git Configs, APIs, App Function Calls) samt efemära SSH-testservrar (`ssh_test_server.sh` med OpenSSH på macOS/Linux och `ssh_test_server.js` med `ssh2.Server` + Git Bash på Windows).
 * **UI Test Framework**: `automated-tests/ui/` orkestrerar end-to-end och interaktiva UI-tester via Chrome DevTools Protocol (CDP), isolerade testmiljöer (`ui_fixtures.js`), deklarativa scenarier (`scenarios/`) och steg-för-steg körning (`run_ui_tests.js`).

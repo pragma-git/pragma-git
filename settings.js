@@ -1303,7 +1303,7 @@ async function testURL( textareaId, event){
             // Bitbucket Cloud requires x-token-auth or email; a legacy personal username in .git/config forces 401
             if (remoteURL && remoteURL.includes('bitbucket.org') && !isNaN(repoIndex) && state.repos[repoIndex]) {
                 try {
-                    let localUser = await gitReadConfigKey(repoIndex, 'credential.username', '--local');
+                    let localUser = await gitReadConfigKey(repoIndex, 'credential.username', 'local');
                     if (localUser && localUser !== 'x-token-auth' && !localUser.includes('@')) {
                         await gitRemoveConfigKey(repoIndex, 'credential.username', 'local');
                     }
@@ -1828,6 +1828,7 @@ return configList
 }     
 async function gitReadConfigKey( repoNumber, key, scope){
     let output;
+    scope = (typeof scope === 'string') ? scope.replace(/^--+/, '') : scope;
     try{
         if (scope == 'global'){
             output = await simpleGit( state.repos[ repoNumber].localFolder).getConfig( key, scope);
@@ -1841,7 +1842,7 @@ async function gitReadConfigKey( repoNumber, key, scope){
         
     }  
     
-    return await output.value;             
+    return output ? output.value : undefined;             
 }
 async function gitWriteConfigKey( key, value, scope){
 
@@ -2256,6 +2257,8 @@ async function drawSoftwareTab(document){
     if (editorToolInputRow) editorToolInputRow.style.display = isMas ? 'none' : '';
     const editorModeMasRow = document.getElementById('editorModeMasRow');
     if (editorModeMasRow) editorModeMasRow.style.display = isMas ? '' : 'none';
+    const masFolderAccessRow = document.getElementById('masFolderAccessRow');
+    if (masFolderAccessRow) masFolderAccessRow.style.display = isMas ? '' : 'none';
 
     const editorVal = (state.tools.editor && state.tools.editor.trim() !== '') ? state.tools.editor.trim() : 'pragma-merge';
     document.getElementById('gitDiffTool').value = state.tools.difftool;
@@ -3881,7 +3884,7 @@ async function updateRemoteInfo( ){
         );
         
     
-        let config_credential_username = await gitReadConfigKey( state.repoNumber, 'credential.username', '--local');
+        let config_credential_username = await gitReadConfigKey( state.repoNumber, 'credential.username', 'local');
         
         if (config_credential_username && config_credential_username.trim().length > 0) {
             let clearButton = `<button class="smallButton" onclick="clearLocalCredentialUsername(${state.repoNumber})"> Clear </button>`;

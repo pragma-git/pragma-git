@@ -84,6 +84,19 @@ mas:
         - x64
 
 # ---------------------------------------------------------------------------
+# Mac App Store Development (MAS Dev — run make_binaries/build-electron --mas-dev)
+# Inherits entitlements, extendInfo, and extraResources from `mas` above
+# (electron-builder merges `mas` + `masDev` via deepAssign, so do not duplicate
+# array fields like `extraResources` here).
+# ---------------------------------------------------------------------------
+masDev:
+  target:
+    - target: mas-dev
+      arch:
+        - arm64
+        - x64
+
+# ---------------------------------------------------------------------------
 # Windows (prepared — run make_binaries/build-electron --win)
 # ---------------------------------------------------------------------------
 win:
