@@ -485,7 +485,11 @@ async function launchEditorForFile(localTempPath, relativePath, options = {}) {
         return;
     }
 
-    // 3. Custom designated editor from settings.json
+    // 3. Custom designated editor from settings.json (sandboxed MAS uses OS default app)
+    if (process.mas) {
+        await util.openInOsDefaultApp(localTempPath, gui.Shell);
+        return;
+    }
     let fileDir = path.dirname(path.resolve(localTempPath));
     let targetFile = (process.platform === 'win32') ? path.normalize(localTempPath) : localTempPath;
 

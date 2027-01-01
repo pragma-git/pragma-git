@@ -4009,11 +4009,13 @@ function showJsonInPopup(jsonData, title, subtitle) {
         },
         win => win.on('loaded', function () {
 
-                win.window.document.getElementById('headerText').innerHTML =  title;
-                win.window.document.getElementById('subHeader').innerHTML =  subtitle;
-                
-                
-                win.window.document.getElementById('json-display').innerHTML =  syntaxHighlight(jsonData);
+                if (win.window && typeof win.window.setJsonContent === 'function') {
+                    win.window.setJsonContent(title, subtitle, syntaxHighlight(jsonData));
+                } else {
+                    win.window.document.getElementById('headerText').innerHTML =  title;
+                    win.window.document.getElementById('subHeader').innerHTML =  subtitle;
+                    win.window.document.getElementById('json-display').innerHTML =  syntaxHighlight(jsonData);
+                }
                 
                 opener.showJsonInPopup_win = win;
                 opener.updateWindowMenu('JSON Viewer', 'showJsonInPopup_win');
@@ -4219,3 +4221,42 @@ function onThemeChanged() {
     }
 }
 window.onThemeChanged = onThemeChanged;
+
+// Cross-window helpers used by app.js and child windows (works in both NW.js and Electron)
+window.refreshSettingsRepoTable = async function() {
+    const tbody = document.getElementById("settingsTableBody");
+    if (tbody) tbody.innerHTML = "";
+    await createHtmlTable(document);
+};
+
+window.openSettingsTab = function(tabId) {
+    const el = document.getElementById(tabId);
+    if (el) el.click();
+};
+
+window.setGitignoreText = function(content) {
+    const el = document.getElementById('gitignoreText');
+    if (el) el.innerText = content;
+};
+
+window.setGitattributesText = function(content) {
+    const el = document.getElementById('gitattributesText');
+    if (el) el.innerText = content;
+};
+
+window.applyCreatedRemoteUrl = function(outputURL) {
+    const urlInput = document.getElementById('additionalRemoteURL');
+    if (urlInput) urlInput.value = outputURL;
+    const setBtn = document.getElementById('setRemoteURLButton');
+    if (setBtn) setBtn.click();
+    const allowPush = document.getElementById('allowPushToRemote');
+    if (allowPush) {
+        allowPush.checked = false;
+        allowPush.click();
+    }
+    const autoPush = document.getElementById('autoPushToRemote');
+    if (autoPush) {
+        autoPush.checked = false;
+        autoPush.click();
+    }
+};

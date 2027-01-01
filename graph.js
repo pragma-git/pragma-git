@@ -2822,3 +2822,25 @@ function initRightInsertPanel() {
     window.addEventListener('resize', clampRightInsertToViewport);
 }
 
+// Cross-window helpers used by app.js (works in both NW.js and Electron)
+window.togglePinForHash = function(hash) {
+    if (!hash) return;
+    const div = document.getElementById(hash);
+    if (div && div.firstElementChild && div.firstElementChild.firstElementChild) {
+        div.firstElementChild.firstElementChild.click();
+    }
+};
+
+window.selectCommitByHash = function(hash, prevSelectedId) {
+    if (hash) {
+        const div = document.getElementById(hash);
+        if (div) {
+            div.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+            if (div.firstElementChild) div.firstElementChild.click();
+        }
+    } else if (prevSelectedId) {
+        const div = document.getElementById(prevSelectedId);
+        if (div) div.classList.remove('selected');
+    }
+};
+

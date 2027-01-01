@@ -629,8 +629,9 @@ async function _callback( name, event, event2){
                     function allWindowsCallback( windows) {
                         for (let i = 0; i < windows.length; i++) {
                             let win_handle =  windows[i];
-                            console.log(win_handle.window.document.title);
-                            if ( win_handle.window.document.title == 'Git-ignore Editor' ){
+                            let winTitle = win_handle.title || (win_handle.window && win_handle.window.document && win_handle.window.document.title) || '';
+                            console.log(winTitle);
+                            if ( winTitle == 'Git-ignore Editor' ){
                                 win_handle.close();
                             }
                         }    
@@ -710,7 +711,8 @@ async function _callback( name, event, event2){
             gui.Window.getAll(function allWindowsCallback(windows) {
                 for (let i = 0; i < windows.length; i++) {
                     let win_handle = windows[i];
-                    if (win_handle.window && win_handle.window.document && win_handle.window.document.title == 'Git-attributes Editor') {
+                    let winTitle = win_handle.title || (win_handle.window && win_handle.window.document && win_handle.window.document.title) || '';
+                    if (winTitle == 'Git-attributes Editor') {
                         win_handle.close();
                     }
                 }
@@ -898,7 +900,7 @@ async function _callback( name, event, event2){
         if (lowerEditor === '' || lowerEditor === 'pragma-merge' || lowerEditor === 'pragma-git') {
             return false;
         }
-        if (lowerEditor === 'system') {
+        if (lowerEditor === 'system' || process.mas) {
             gui.Shell.openItem(nodePath.resolve(targetFilePath));
             return true;
         }

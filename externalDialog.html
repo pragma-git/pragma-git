@@ -142,4 +142,43 @@
         </div> 
     </div> 
 
+    <script>
+        window.setDialogContent = function(type, title, messageHtmlFormat, buttonsHtml, maxHeight, parentX, parentY, parentWidth, windowZoom) {
+            document.body.classList.add(type);
+            document.getElementById('title').innerHTML = title;
+            document.getElementById('messageText').innerHTML = messageHtmlFormat;
+            document.getElementById('buttonDiv').innerHTML = buttonsHtml;
+            document.title = type;
+
+            let dialogHeight = document.getElementById('content').scrollHeight + 50;
+            let dialogWidth = document.getElementById('messageText').scrollWidth + 100;
+
+            const MAXHEIGHT = 800;
+            if ((maxHeight == 'auto') && (dialogHeight > MAXHEIGHT)) {
+                dialogHeight = MAXHEIGHT;
+            }
+
+            const zoom = (typeof windowZoom === 'number' && windowZoom > 0) ? windowZoom : 1;
+            dialogWidth = Math.round(dialogWidth * zoom);
+            dialogHeight = Math.round(dialogHeight * zoom);
+
+            let pMidx = parentX + 0.5 * parentWidth;
+            const offsetY = 48;
+            let x = pMidx - 0.5 * dialogWidth;
+            if (x < 0) x = 0;
+
+            try {
+                const gui = require('nw.gui');
+                const win = gui.Window.get();
+                win.moveTo(Math.round(x), Math.round(parentY + offsetY));
+                win.resizeTo(dialogWidth, dialogHeight);
+                win.show();
+                win.focus();
+                win.setAlwaysOnTop(true);
+            } catch (err) {
+                console.warn('setDialogContent window positioning failed:', err);
+            }
+        };
+    </script>
+
 </body></html>

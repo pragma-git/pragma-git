@@ -406,6 +406,9 @@ function wrapBrowserWindow(bw, isSelf = false) {
                       };
                       return {
                           __nwRemoteDocument: true,
+                          get title() {
+                              return bw && !bw.isDestroyed() ? bw.getTitle() : '';
+                          },
                           addEventListener: () => {},
                           removeEventListener: () => {},
                           getElementById: () => null,

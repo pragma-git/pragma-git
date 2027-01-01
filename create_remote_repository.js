@@ -334,21 +334,23 @@ async function createRepo(){// Create Repo
     }
 function finalizeAndClose(){ 
     
-    // Copy and click Set Remote Button
-    let textarea_id = 'additionalRemoteURL';
-    opener.document.getElementById(textarea_id).value = outputURL;
-               
-    opener.document.getElementById('setRemoteURLButton').click();
-    
+    if (opener && opener.document && typeof opener.document.getElementById === 'function' && opener.document.getElementById('additionalRemoteURL')) {
+        // Copy and click Set Remote Button
+        let textarea_id = 'additionalRemoteURL';
+        opener.document.getElementById(textarea_id).value = outputURL;
+                   
+        opener.document.getElementById('setRemoteURLButton').click();
+        
 
-    // Set default in Settings / Remote tab
-    
-    opener.document.getElementById('allowPushToRemote').checked = false; 
-    opener.document.getElementById('allowPushToRemote').click(); 
-    
-    opener.document.getElementById('autoPushToRemote').checked = false; 
-    opener.document.getElementById('autoPushToRemote').click(); 
-    
+        // Set default in Settings / Remote tab
+        opener.document.getElementById('allowPushToRemote').checked = false; 
+        opener.document.getElementById('allowPushToRemote').click(); 
+        
+        opener.document.getElementById('autoPushToRemote').checked = false; 
+        opener.document.getElementById('autoPushToRemote').click(); 
+    } else if (opener && typeof opener.applyCreatedRemoteUrl === 'function') {
+        opener.applyCreatedRemoteUrl(outputURL);
+    }
     
     window.close()
 }

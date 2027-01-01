@@ -1506,7 +1506,7 @@
 
             // If opener window is accessible, read its active computed color directly
             try {
-                if (window.opener && window.opener.document) {
+                if (window.opener && window.opener.document && typeof window.opener.getComputedStyle === 'function') {
                     var openerTop = window.opener.document.getElementById("top-titlebar");
                     if (openerTop) {
                         var cs = window.opener.getComputedStyle(openerTop);

@@ -297,6 +297,8 @@
         try {
             if (opener && opener.document && opener.document.getElementById('gitattributesText')) {
                 opener.document.getElementById('gitattributesText').innerText = content;
+            } else if (opener && typeof opener.syncGitattributesText === 'function') {
+                opener.syncGitattributesText(content);
             }
             if (opener && typeof opener.refreshCurrentRepoLfsBadge === 'function') {
                 opener.refreshCurrentRepoLfsBadge(content);

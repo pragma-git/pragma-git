@@ -142,6 +142,15 @@
     <script>
         findInNw.initialize();
         extendFindInNw(); //Make find-in-nw fit my purpose for graph and note
+
+        window.setJsonContent = function(title, subtitle, jsonHtml) {
+            const headerEl = document.getElementById('headerText');
+            const subHeaderEl = document.getElementById('subHeader');
+            const displayEl = document.getElementById('json-display');
+            if (headerEl) headerEl.innerHTML = title;
+            if (subHeaderEl) subHeaderEl.innerHTML = subtitle;
+            if (displayEl) displayEl.innerHTML = jsonHtml;
+        };
     </script>   
     
     
