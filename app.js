@@ -227,6 +227,8 @@ var isPaused = false; // Stop timer. In console, type :  isPaused = true
             }
             return gitInst;
         }
+        // Expose bundled MAS git/git-lfs resolver to child windows (e.g. settings.js)
+        simpleGit.resolveBundledGitToolchain = simpleGitDefault.resolveBundledGitToolchain;
  
  
     // Create global log functions (so I can log to main dev console using global.log('test-message')       

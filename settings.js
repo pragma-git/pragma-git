@@ -2181,7 +2181,13 @@ async function drawSoftwareTab(document){
     document.getElementById('version').innerText = VERSION;
     document.getElementById('node-version').innerText = process.version;
     document.getElementById('latestVersion').innerText = localState.LATEST_RELEASE;
-    document.getElementById('nw-version').innerText = process.versions['nw']  + '(' + process.versions['nw-flavor'] + ')';
+    if (process.versions['electron']) {
+        const nwLabel = document.getElementById('nw-version-label');
+        if (nwLabel) nwLabel.innerText = 'electron version';
+        document.getElementById('nw-version').innerText = process.versions['electron'];
+    } else {
+        document.getElementById('nw-version').innerText = process.versions['nw']  + '(' + process.versions['nw-flavor'] + ')';
+    }
     document.getElementById('platform').innerText = process.platform;
     document.getElementById('nwjs-settings-folder').innerText = nw.App.dataPath;
     

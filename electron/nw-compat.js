@@ -920,6 +920,12 @@ if (!window.opener && isChildWindow) {
         }
         return simpleGitDefault(pwd, { config: ['include.path=' + cfgFile] });
     };
+    createChildSimpleGit.resolveBundledGitToolchain = () => {
+        const simpleGitDefault = require(path.join(APP_ROOT, 'lib/simpleGitWithRetry'));
+        return typeof simpleGitDefault.resolveBundledGitToolchain === 'function'
+            ? simpleGitDefault.resolveBundledGitToolchain()
+            : null;
+    };
 
     /**
      * Emulates `window.opener` inside child windows. Provides synchronous local
@@ -966,6 +972,7 @@ if (!window.opener && isChildWindow) {
                 };
             }
             if (prop === 'STARTDIR') return process.cwd();
+            if (prop === 'CWD_INIT') return global.CWD_INIT || APP_ROOT;
             if (prop === 'window') {
                 return {
                     document: {
