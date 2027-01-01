@@ -414,8 +414,20 @@ function wrapBrowserWindow(bw, isSelf = false) {
                           getElementById: () => null,
                           body: {
                               classList: {
-                                  add: (cls) => runInRemote(`document.body && document.body.classList.add(${JSON.stringify(cls)})`),
-                                  remove: (cls) => runInRemote(`document.body && document.body.classList.remove(${JSON.stringify(cls)})`),
+                                  add: (cls) => {
+                                      const c = JSON.stringify(cls);
+                                      runInRemote(`document.body && document.body.classList.add(${c})`);
+                                      if (cls === 'dark' || cls === 'light') {
+                                          runInRemote(`(function(){var f=document.getElementById('iframe');if(f&&f.contentWindow&&f.contentWindow.document&&f.contentWindow.document.body){f.contentWindow.document.body.classList.add(${c});}})()`);
+                                      }
+                                  },
+                                  remove: (cls) => {
+                                      const c = JSON.stringify(cls);
+                                      runInRemote(`document.body && document.body.classList.remove(${c})`);
+                                      if (cls === 'dark' || cls === 'light') {
+                                          runInRemote(`(function(){var f=document.getElementById('iframe');if(f&&f.contentWindow&&f.contentWindow.document&&f.contentWindow.document.body){f.contentWindow.document.body.classList.remove(${c});}})()`);
+                                      }
+                                  },
                                   contains: () => false
                               },
                               style: new Proxy({}, {

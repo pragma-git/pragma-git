@@ -4009,13 +4009,7 @@ function showJsonInPopup(jsonData, title, subtitle) {
         },
         win => win.on('loaded', function () {
 
-                if (win.window && typeof win.window.setJsonContent === 'function') {
-                    win.window.setJsonContent(title, subtitle, syntaxHighlight(jsonData));
-                } else {
-                    win.window.document.getElementById('headerText').innerHTML =  title;
-                    win.window.document.getElementById('subHeader').innerHTML =  subtitle;
-                    win.window.document.getElementById('json-display').innerHTML =  syntaxHighlight(jsonData);
-                }
+                win.window.setJsonContent(title, subtitle, syntaxHighlight(jsonData));
                 
                 opener.showJsonInPopup_win = win;
                 opener.updateWindowMenu('JSON Viewer', 'showJsonInPopup_win');
@@ -4234,12 +4228,12 @@ window.openSettingsTab = function(tabId) {
     if (el) el.click();
 };
 
-window.setGitignoreText = function(content) {
+window.syncGitignoreText = function(content) {
     const el = document.getElementById('gitignoreText');
     if (el) el.innerText = content;
 };
 
-window.setGitattributesText = function(content) {
+window.syncGitattributesText = function(content) {
     const el = document.getElementById('gitattributesText');
     if (el) el.innerText = content;
 };

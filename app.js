@@ -1407,14 +1407,7 @@ async function _callback( name, event){
 
         if (localState.graphWindow){
             // Draw in graph window, and in main window 
-            if (graph_win && graph_win.window && typeof graph_win.window.togglePinForHash === 'function') {
-                graph_win.window.togglePinForHash(localState.historyHash);
-            } else {
-                let div = graph_win.window.document.getElementById( localState.historyHash );
-                if (div && div.firstElementChild && div.firstElementChild.firstElementChild) {
-                    div.firstElementChild.firstElementChild.click(); // pin-icon in graph window (which calls drawPinImage)
-                }
-            }
+            graph_win.window.togglePinForHash(localState.historyHash);
         }else{
             // draw only in main window (since graph window not open)
             drawPinImage(isPinned); 
@@ -1685,12 +1678,7 @@ async function _callback( name, event){
         } else {
             await _callback('clicked-settings');
             try {
-                if (settings_win && settings_win.window && typeof settings_win.window.openSettingsTab === 'function') {
-                    settings_win.window.openSettingsTab('gitattributesTab');
-                } else if (settings_win && settings_win.window && settings_win.window.document) {
-                    const attrTab = settings_win.window.document.getElementById('gitattributesTab');
-                    if (attrTab) attrTab.click();
-                }
+                settings_win.window.openSettingsTab('gitattributesTab');
             } catch (e) {}
         }
         break;
@@ -8262,23 +8250,9 @@ async function addExistingRepo( folder) {
         await cacheBranchList();
 }    
 function selectInGraph(hash){
-        
         if (localState.graphWindow){  
             const prevSelectedId = (localState.selectedDiv && localState.selectedDiv.id) ? localState.selectedDiv.id : '';
-            if (graph_win && graph_win.window && typeof graph_win.window.selectCommitByHash === 'function') {
-                graph_win.window.selectCommitByHash(hash, prevSelectedId);
-            } else if (hash !==''){
-                // Select by clicking
-                let div = graph_win.window.document.getElementById( hash );
-                if (div) {
-                    div.scrollIntoView({behavior: "smooth", block: "center", inline: "nearest"});
-                    div.firstElementChild.click();
-                }
-            }else if (prevSelectedId){
-                // Deselect
-                let div = graph_win.window.document.getElementById(prevSelectedId);
-                if (div) div.classList.remove('selected');
-            }
+            graph_win.window.selectCommitByHash(hash, prevSelectedId);
         }
     }
 
@@ -9226,30 +9200,24 @@ async function updateSettingsWindow(){     // Update selected repo
 }
 async function updateSettingsRepoTable(){  // Only update Repo table
 	try{
-	    if (settings_win && settings_win.window && typeof settings_win.window.refreshSettingsRepoTable === 'function') {
-	        await settings_win.window.refreshSettingsRepoTable();
-	    } else {
-	        settings_win.window.document.getElementById("settingsTableBody").innerHTML = ""; 
-	        await settings_win.window.createHtmlTable(settings_win.window.document);
-	    }
-	    await updateSettingsWindow();  
-        //win.focus();
+	    await settings_win.window.refreshSettingsRepoTable();
+	    await updateSettingsWindow();
 	}catch(err){ 
 	}
 }
 
 function syncGitignoreText(content) {
     try {
-        if (settings_win && settings_win.window && typeof settings_win.window.setGitignoreText === 'function') {
-            settings_win.window.setGitignoreText(content);
+        if (settings_win && settings_win.window && typeof settings_win.window.syncGitignoreText === 'function') {
+            settings_win.window.syncGitignoreText(content);
         }
     } catch (err) {}
 }
 
 function syncGitattributesText(content) {
     try {
-        if (settings_win && settings_win.window && typeof settings_win.window.setGitattributesText === 'function') {
-            settings_win.window.setGitattributesText(content);
+        if (settings_win && settings_win.window && typeof settings_win.window.syncGitattributesText === 'function') {
+            settings_win.window.syncGitattributesText(content);
         }
     } catch (err) {}
 }
@@ -9541,62 +9509,18 @@ function displayLongAlert(title, message, type){
                                 fixNwjsBug7973( cWindows);
                             } );
 
-                            if (cWindows.window && typeof cWindows.window.setDialogContent === 'function') {
-                                const mainWin = gui.Window.get();
-                                cWindows.window.setDialogContent(
-                                    type,
-                                    title,
-                                    messageHtmlFormat,
-                                    buttonsHtml,
-                                    maxHeight,
-                                    mainWin.x,
-                                    mainWin.y,
-                                    mainWin.width,
-                                    global.state.zoom
-                                );
-                            } else {
-                                // Set Class
-                                cWindows.window.document.body.classList.add(type)
-                                 
-                                // Set HTML
-                                cWindows.window.document.getElementById('title').innerHTML = title;
-                                cWindows.window.document.getElementById('messageText').innerHTML = messageHtmlFormat;
-                                cWindows.window.document.getElementById('buttonDiv').innerHTML = buttonsHtml;
-                                                       
-                                // Set initial dialog dimensions 
-                                let dialogHeight = cWindows.window.document.getElementById('content').scrollHeight + 50;
-                                let dialogWidth = cWindows.window.document.getElementById('messageText').scrollWidth + 100;  // Add paddings etc which are used on parent elements
-                                
-                                // Position centered in x, aligned near top
-                                let pMidx = gui.Window.get().x + 0.5 * gui.Window.get().width;
-                                const offsetY = 48;  // slightly below main window
-                                let x = pMidx - 0.5 * dialogWidth;
-                                if (x <0)
-                                    x = 0;
-                                cWindows.moveTo( Math.round(x) , gui.Window.get().y + offsetY);
-
-                                
-                                // Handle too 'auto' when dialog becomes too high
-                                MAXHEIGHT = 800;
-                                if ( (maxHeight == 'auto')&&(dialogHeight > MAXHEIGHT) ){
-                                    dialogHeight = MAXHEIGHT;
-                                }
-                                
-                                // Zoom setting for windows (see Settings dialog)
-                                let windowZoom = global.state.zoom;
-                                dialogWidth = Math.round(dialogWidth * windowZoom);
-                                dialogHeight = Math.round(dialogHeight * windowZoom);
-
-                                // Set window size and show
-                                cWindows.resizeTo( dialogWidth, dialogHeight)
-                                showWindow(cWindows); // state.onAllWorkspaces=true opens in 1:st workspace. Workaround: creating window hidden (and then show)
-                    
-                                // Workaround so it is not hidden by windows
-                                cWindows.setAlwaysOnTop(true); 
-                                
-                                // Set window title-bar text
-                                cWindows.window.document.title = type;
-                            }
+                            const mainWin = gui.Window.get();
+                            cWindows.window.setDialogContent(
+                                type,
+                                title,
+                                messageHtmlFormat,
+                                buttonsHtml,
+                                maxHeight,
+                                mainWin.x,
+                                mainWin.y,
+                                mainWin.width,
+                                global.state.zoom
+                            );
                         }
                     );
     
@@ -10890,21 +10814,13 @@ function updateWithNewSettings(){                   // Call from window that mod
                         
                         if ( iframe_handle != null ){ 
                             iframe_handle.contentWindow.document.body.classList.add('dark');
-                        } else if (typeof win_handle.eval === 'function') {
-                            try {
-                                win_handle.eval(null, "(function(){var f=document.getElementById('iframe');if(f&&f.contentWindow&&f.contentWindow.document&&f.contentWindow.document.body){f.contentWindow.document.body.classList.remove('light','dark');f.contentWindow.document.body.classList.add('dark');}})()");
-                            } catch (e) {}
                         }
                     }else{
                         win_handle.window.document.body.classList.add('light');
                         
                         if ( iframe_handle != null ){ 
                            iframe_handle.contentWindow.document.body.classList.add('light');
-                        } else if (typeof win_handle.eval === 'function') {
-                            try {
-                                win_handle.eval(null, "(function(){var f=document.getElementById('iframe');if(f&&f.contentWindow&&f.contentWindow.document&&f.contentWindow.document.body){f.contentWindow.document.body.classList.remove('light','dark');f.contentWindow.document.body.classList.add('light');}})()");
-                            } catch (e) {}
-                        }
+                        }                
                     }
 
                     // Refresh titlebar colors immediately when theme changes

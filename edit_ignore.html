@@ -306,11 +306,8 @@
             }
 
             // Update displayed .gitignore in settings window
-            const ignoreContent = document.getElementById('ignoreFile').value;
-            if (opener && opener.document && opener.document.getElementById('gitignoreText')) {
-                opener.document.getElementById('gitignoreText').innerText = ignoreContent;
-            } else if (opener && typeof opener.syncGitignoreText === 'function') {
-                opener.syncGitignoreText(ignoreContent);
+            if (opener && typeof opener.syncGitignoreText === 'function') {
+                opener.syncGitignoreText(document.getElementById('ignoreFile').value);
             }
 
             // Reset index 
@@ -369,9 +366,7 @@
 
         // Update settings window display text
         try {
-            if (opener && opener.document && opener.document.getElementById('gitignoreText')) {
-                opener.document.getElementById('gitignoreText').innerText = content;
-            } else if (opener && typeof opener.syncGitignoreText === 'function') {
+            if (opener && typeof opener.syncGitignoreText === 'function') {
                 opener.syncGitignoreText(content);
             }
         } catch (e) {}
@@ -417,11 +412,8 @@
     }     
 
     async function displayIgnoreList(){  // Preview ignored files
-        const currentContent = document.getElementById('ignoreFile').value;
-        if (opener && opener.document && opener.document.getElementById('gitignoreText')) {
-            opener.document.getElementById('gitignoreText').innerText = currentContent;
-        } else if (opener && typeof opener.syncGitignoreText === 'function') {
-            opener.syncGitignoreText(currentContent);
+        if (opener && typeof opener.syncGitignoreText === 'function') {
+            opener.syncGitignoreText(document.getElementById('ignoreFile').value);
         }
 
         let status = "";
