@@ -22,8 +22,10 @@
 * **Repo & Branch Dropdown Menu Speed (`app.js`)**:
   - Split `buildRepoMenuItem()` in `repoClicked('menu')` into `getRepoMenuMeta(i)` (cached per menu open via `repoMetaCache`) and fresh `new gui.MenuItem(...)` instantiation, deduplicating `fs.existsSync()` (once per repo instead of up to 6×) and caching provider icon paths by `remoteURL` across clicks in `repoProviderIconCache`.
   - Changed `clicked-branch` back to fire-and-forget `gitFetch()` so the branch menu opens immediately without waiting on remote network/SSH latency.
-* **Shared NW.js / Electron Entrypoint (`main.js`, `package.json`, `make_binaries/build`)**:
-  - Added shared `main.js` entrypoint in both worktrees that delegates to `./electron-main.js` under Electron and opens `app.html` with `package.json` `window` options under NW.js (calling `nw.App.quit()` on `closed`). Updated `"main": "main.js"` in both `package.json` files and excluded `electron-main.js`, `nw-compat.js`, `node_modules/electron`, and `node_modules/@electron` from `make_binaries/build` `rsync`.
+* **Dual NW.js / Electron Compatibility Merged (`main.js`, `electron/`, `package.json`, `make_binaries/build`)**:
+  - Merged `experiment/electron` into `develop` with all Electron-specific compatibility files isolated in `electron/` (`electron/electron-main.js` and `electron/nw-compat.js`, both using `APP_ROOT = path.resolve(__dirname, '..')`).
+  - `main.js` dispatches to `./electron/electron-main.js` under Electron and opens `app.html` directly under NW.js.
+  - `package.json` keeps `"start"` for NW.js and adds `"start:electron"` and `"start:mas"` for Electron; `make_binaries/build` excludes `electron/`, `node_modules/electron`, and `node_modules/@electron` from `rsync`.
 * **NW.js / Electron Renderer Parity (`app.js`, `settings.js`)**:
   - Backported the remaining 2 single-line guards from `experiment/electron` into `develop`: `document.body &&` check in `focusTitlebars()` (`app.js`) and relative `apis_github_and_others/git-provider-icons/Blank.png` path in `drawProviderIcon()` (`settings.js`). All renderer files (`app.html`, `app.js`, `settings.html`, `settings.js`, `graph.js`, etc.) are now byte-for-byte identical between `develop` and `experiment/electron`.
 * **Git Worktree Support (`ssh_folder/ssh-folder-lib.js`, `app.js`, `settings.js`)**:

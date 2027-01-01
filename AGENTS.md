@@ -39,7 +39,7 @@ Se till att redigera/uppdatera `.agents/context_checkpoint.md` med filredigering
 ---
 
 ## Arkitektur
-* **Runtime**: NW.js (`0.100.1`) som kombinerar Chromium och Node.js för skrivbordsmiljö.
+* **Runtime**: NW.js (`0.100.1`) som kombinerar Chromium och Node.js för skrivbordsmiljö, med parallell Electron-kompatibilitet via delad entrypoint (`main.js`) och isolerat kompatibilitetslager i `electron/` (`electron/electron-main.js`, `electron/nw-compat.js`).
 * **Huvudfönster**: `app.html` och `app.js` utgör appens huvudgränssnitt och orkestrerar Git-operationer, dialoger och vyer.
 * **Git Wrapper & Proxy (`lib/simpleGitWithRetry.js`)**: Central proxywrapper för `simple-git` som hanterar retry-logik vid fillås, normaliserar CommonJS-anrop för v4, injicerar säkerhetsflaggor (`allowEnvironment`, `unsafe.*`), och kopplar `ssh://`-repon direkt in-process till `ssh_folder/ssh-connection-pool.js` utan externa barnprocesser.
 * **Filurval & Modifierade filer**: `listChanged.html` och `listChanged.js` hanterar presentation och val av ändrade/uncommitted filer för commits.
