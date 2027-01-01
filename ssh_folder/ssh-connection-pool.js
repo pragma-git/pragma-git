@@ -1535,6 +1535,70 @@ class SshConnectionPool {
             };
         }
     }
+
+    /**
+     * Opens an interactive PTY shell channel on the pooled SSH2 connection.
+     * Keeps the underlying connection active (`activeOps`) until the shell closes.
+     */
+    async openShell(sshUrl, options = {}) {
+        const sshKey = options.sshKey || '';
+        const connectTimeoutMs = options.connectTimeoutMs || 10000;
+        const params = resolveConnectionParams(sshUrl, sshKey);
+        const { poolKey, entry } = await this._acquireEntry(params, connectTimeoutMs);
+
+        entry.activeOps++;
+        this._touchEntry(poolKey, entry);
+
+        const release = () => {
+            if (release._done) return;
+            release._done = true;
+            entry.activeOps = Math.max(0, entry.activeOps - 1);
+            if (!entry.closed) {
+                this._touchEntry(poolKey, entry);
+            }
+        };
+
+        const ptyOpts = {
+            term: options.term || 'xterm-256color',
+            cols: Math.max(1, Number(options.cols) || 80),
+            rows: Math.max(1, Number(options.rows) || 24)
+        };
+
+        return await new Promise((resolve, reject) => {
+            entry.client.shell(ptyOpts, (err, stream) => {
+                if (err) {
+                    release();
+                    return reject(err);
+                }
+
+                stream.once('close', release);
+                stream.once('error', release);
+
+                resolve({
+                    stream,
+                    params,
+                    write: (data) => {
+                        if (!stream.destroyed && stream.writable) {
+                            stream.write(data);
+                        }
+                    },
+                    resize: (rows, cols) => {
+                        if (!stream.destroyed && typeof stream.setWindow === 'function') {
+                            try {
+                                stream.setWindow(Math.max(1, rows | 0), Math.max(1, cols | 0), 0, 0);
+                            } catch (e) {}
+                        }
+                    },
+                    close: () => {
+                        try {
+                            if (!stream.destroyed) stream.end();
+                        } catch (e) {}
+                        release();
+                    }
+                });
+            });
+        });
+    }
 }
 
 /**

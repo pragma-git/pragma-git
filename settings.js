@@ -1239,6 +1239,10 @@ async function _callback( name, event){
             state.tools.terminal = event.value;
             break;
         }
+        case 'sshTerminalMode': {
+            state.tools.sshTerminalMode = event.value === 'system' ? 'system' : 'builtin';
+            break;
+        }
         case 'pathAddition': {
             state.tools.addedPath = event.value;
             opener.setPath(state.tools.addedPath);
@@ -1572,6 +1576,10 @@ async function closeWindow(){
         state.tools.editor = edVal === '' ? 'pragma-merge' : edVal;
     }
     state.tools.terminal = document.getElementById('terminal').value;
+    const sshTermSystemRadio = document.getElementById('sshTerminalSystem');
+    if (sshTermSystemRadio) {
+        state.tools.sshTerminalMode = sshTermSystemRadio.checked ? 'system' : 'builtin';
+    }
     state.tools.fileBrowser = document.getElementById('fileBrowser').value;
     state.tools.addedPath = document.getElementById('pathAddition').value;
     
@@ -2229,6 +2237,15 @@ async function drawSoftwareTab(document){
         document.getElementById('editorTool').value = (state.tools.editor && state.tools.editor.trim() !== '') ? state.tools.editor : 'pragma-merge';
     }
     document.getElementById('terminal').value = state.tools.terminal;
+    const sshTermModeRow = document.getElementById('sshTerminalModeRow');
+    if (sshTermModeRow) {
+        sshTermModeRow.style.display = process.mas ? 'none' : '';
+    }
+    const sshTermMode = (state.tools && state.tools.sshTerminalMode === 'system') ? 'system' : 'builtin';
+    const sshTermBuiltinEl = document.getElementById('sshTerminalBuiltin');
+    const sshTermSystemEl = document.getElementById('sshTerminalSystem');
+    if (sshTermBuiltinEl) sshTermBuiltinEl.checked = (sshTermMode === 'builtin');
+    if (sshTermSystemEl) sshTermSystemEl.checked = (sshTermMode === 'system');
     document.getElementById('fileBrowser').value = state.tools.fileBrowser;
     document.getElementById('pathAddition').innerText = state.tools.addedPath;
     

@@ -254,6 +254,8 @@ var isPaused = false; // Stop timer. In console, type :  isPaused = true
         var merge_win;
         var ssh_file_browser_win;
         var sshFileBrowserWindows = {};
+        var ssh_terminal_win;
+        var sshTerminalWindows = {};
         
         // Windows opened from Settings
         var gitignore_win;
@@ -1161,7 +1163,11 @@ async function _callback( name, event){
         let folder = state.repos[ state.repoNumber].localFolder;
         
         if ( folder.startsWith('ssh:') ){
-            
+            const useBuiltinSshTerminal = Boolean(process.mas) || !state.tools || state.tools.sshTerminalMode !== 'system';
+            if (useBuiltinSshTerminal) {
+                showSshTerminal(folder);
+                break;
+            }
         }
         
         //
@@ -9284,6 +9290,78 @@ function onSshFileBrowserClosed(sshFolder, closedWin) {
     } catch (e) {}
 }
 
+function showSshTerminal(sshFolder) {
+    if (!sshFolder) return;
+
+    if (sshTerminalWindows[sshFolder]) {
+        try {
+            sshTerminalWindows[sshFolder].focus();
+            return;
+        } catch (err) {
+            delete sshTerminalWindows[sshFolder];
+        }
+    }
+
+    let repoName = sshFolder.split('/').filter(Boolean).pop() || sshFolder;
+    let title = `SSH Terminal - ${repoName}`;
+    let termSize = getSensibleWindowSize(820, 520);
+    let url = 'sshTerminal.html?repo=' + encodeURIComponent(sshFolder);
+
+    let openCount = Object.keys(sshTerminalWindows).length;
+    let windowOptions = {
+        show: false,
+        width: termSize.width,
+        height: termSize.height,
+        title: title
+    };
+
+    let baseWin = ssh_terminal_win;
+    if (openCount > 0 && baseWin) {
+        try {
+            let offset = 24 * openCount;
+            let screenW = (window.screen && window.screen.availWidth) ? window.screen.availWidth : 1400;
+            let screenH = (window.screen && window.screen.availHeight) ? window.screen.availHeight : 900;
+            let targetX = baseWin.x + offset;
+            let targetY = baseWin.y + offset;
+            if (targetX + termSize.width > screenW) targetX = Math.max(0, screenW - termSize.width - 20);
+            if (targetY + termSize.height > screenH) targetY = Math.max(0, screenH - termSize.height - 20);
+            windowOptions.x = targetX;
+            windowOptions.y = targetY;
+        } catch (e) {
+            windowOptions.position = 'center';
+        }
+    } else {
+        windowOptions.position = 'center';
+    }
+
+    gui.Window.open(url, windowOptions,
+        win => win.on('loaded', () => {
+            ssh_terminal_win = win;
+            sshTerminalWindows[sshFolder] = win;
+            updateWindowMenu(title, 'ssh_terminal_win');
+            showWindow(win);
+
+            win.on('close', function() {
+                onSshTerminalClosed(sshFolder, win);
+                fixNwjsBug7973(win);
+            });
+        })
+    );
+}
+
+function onSshTerminalClosed(sshFolder, closedWin) {
+    if (sshFolder && sshTerminalWindows[sshFolder]) {
+        delete sshTerminalWindows[sshFolder];
+    }
+    if (ssh_terminal_win === closedWin || !closedWin) {
+        let remainingKeys = Object.keys(sshTerminalWindows);
+        ssh_terminal_win = remainingKeys.length > 0 ? sshTerminalWindows[remainingKeys[remainingKeys.length - 1]] : undefined;
+    }
+    try {
+        updateWindowMenu();
+    } catch (e) {}
+}
+
 
 // Dialogs
 
@@ -10379,6 +10457,7 @@ function loadSettings(settingsFile){
             state.tools.mergetool = setting( state_in.tools.mergetool, "");
             state.tools.editor = setting( state_in.tools.editor, "pragma-merge");
             state.tools.terminal = setting( state_in.tools.terminal, "");
+            state.tools.sshTerminalMode = setting( state_in.tools.sshTerminalMode, "builtin");
             state.tools.fileBrowser = setting( state_in.tools.fileBrowser, "");
             state.tools.addedPath = setting( state_in.tools.addedPath, "");
             state.tools.defaultSshKey = setting( state_in.tools.defaultSshKey, "");

@@ -910,6 +910,15 @@
                                     <img height="17" width="17" style="  vertical-align: middle;"  src="images/terminal_black.png" onClick="opener._callback('clicked-terminal')"> ) : 
                                 </label><br>
                                 <input id="terminal" type="text" style="width: 100%;" placeholder="Path to terminal program"  onChange="_callback('terminal', this)" />
+                                <div id="sshTerminalModeRow" style="margin-top: 4px; font-size: 9pt;">
+                                    <span>SSH terminal:</span>
+                                    <label style="margin-left: 8px; cursor: pointer;">
+                                        <input type="radio" name="sshTerminalMode" id="sshTerminalBuiltin" value="builtin" onChange="_callback('sshTerminalMode', this)"> Pragma-git terminal
+                                    </label>
+                                    <label style="margin-left: 8px; cursor: pointer;">
+                                        <input type="radio" name="sshTerminalMode" id="sshTerminalSystem" value="system" onChange="_callback('sshTerminalMode', this)"> System default
+                                    </label>
+                                </div>
                             </td>
                         </tr>
                         

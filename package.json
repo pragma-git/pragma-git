@@ -29,6 +29,8 @@
     "@electron/remote": "^2.1.4",
     "@hackolade/keytar": "^7.9.0-2",
     "@toast-ui/editor": "3.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
     "chokidar": "^3.6.0",
     "codemirror": "^5.65.16",
     "css-spinners": "^1.0.1",

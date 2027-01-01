@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SSH Terminal</title>
+
+    <link rel="stylesheet" type="text/css" href="color_styles.css" />
+    <link rel="stylesheet" type="text/css" href="node_modules/@xterm/xterm/css/xterm.css" />
+
+    <style>
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            box-sizing: border-box;
+            background: var(--body-background);
+            color: var(--body-text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+        }
+
+        .terminal-layout {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            width: 100vw;
+            box-sizing: border-box;
+        }
+
+        .terminal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 6px 12px;
+            background: var(--titlebar-background, var(--input-background));
+            border-bottom: 1px solid #88888844;
+            font-size: 10pt;
+            flex-shrink: 0;
+            user-select: none;
+        }
+
+        .terminal-title-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+            flex: 1 1 auto;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #9e9e9e;
+            flex-shrink: 0;
+        }
+
+        .status-dot.connecting {
+            background: #e6a23c;
+        }
+
+        .status-dot.connected {
+            background: #34c759;
+        }
+
+        .status-dot.disconnected {
+            background: #ff3b30;
+        }
+
+        .terminal-target {
+            font-family: "SF Mono", Menlo, Monaco, "Courier New", monospace;
+            font-size: 9.5pt;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: var(--body-text);
+        }
+
+        .terminal-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        .status-label {
+            font-size: 9pt;
+            color: var(--dim-text, #888);
+        }
+
+        #reconnectBtn {
+            display: none;
+            font-size: 9pt;
+            padding: 3px 10px;
+            border-radius: 4px;
+            border: 1px solid #88888866;
+            background: var(--input-background);
+            color: var(--body-text);
+            cursor: pointer;
+        }
+
+        #reconnectBtn:hover {
+            background: var(--hoverBackGroundColor);
+        }
+
+        #terminalContainer {
+            flex: 1 1 auto;
+            min-height: 0;
+            padding: 6px 8px;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+
+        #terminalContainer .xterm {
+            height: 100%;
+        }
+
+        #terminalContainer .xterm-viewport {
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="terminal-layout">
+        <div class="terminal-header">
+            <div class="terminal-title-group">
+                <span id="statusDot" class="status-dot connecting"></span>
+                <span id="terminalTarget" class="terminal-target">SSH Terminal</span>
+            </div>
+            <div class="terminal-actions">
+                <span id="statusLabel" class="status-label">Connecting...</span>
+                <button id="reconnectBtn" type="button">Reconnect</button>
+            </div>
+        </div>
+        <div id="terminalContainer"></div>
+    </div>
+
+    <script src="sshTerminal.js"></script>
+</body>
+</html>

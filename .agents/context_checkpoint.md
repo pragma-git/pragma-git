@@ -19,10 +19,14 @@
 ---
 
 ### 📋 Current Status & Tasks
+* **Built-in SSH Terminal (`sshTerminal.html`, `sshTerminal.js`, `ssh_folder/ssh-connection-pool.js`, `app.js`)**:
+  - Installed `@xterm/xterm` and `@xterm/addon-fit` (pure JS, zero native addons).
+  - Added `openShell(sshUrl, options)` to `SshConnectionPool` in `ssh_folder/ssh-connection-pool.js`, keeping the pooled connection active (`activeOps`) for the lifetime of the shell channel and supporting `resize(rows, cols)`.
+  - Created `sshTerminal.html` and `sshTerminal.js` styled like macOS Terminal (`SF Mono` / `Menlo` / `Monaco`, blinking block cursor, macOS Basic light & Pro dark 16-color ANSI palettes, live light/dark switching, reconnect button, auto `cd` to the remote repo folder).
+  - Wired `showSshTerminal(folder)` / `onSshTerminalClosed()` in `app.js` and updated `clicked-terminal` to open the built-in terminal for `ssh:` repos (forced on MAS via `process.mas`; selectable via `state.tools.sshTerminalMode` `'builtin'` / `'system'` radio buttons in Settings → Software otherwise, defaulting to `'builtin'`).
 * **TODO — Mac App Store (MAS) Compatibility**:
-  - Built-in SSH terminal styled like macOS Terminal (matching font, ANSI colors, obeys light/dark mode) using `ssh2` `conn.shell()` + lightweight terminal emulator (e.g. `xterm.js`), so SSH works inside the App Sandbox without `osascript` or native `node-pty`.
   - Hide UI controls/settings that aren't allowed under App Sandbox when `process.mas === true` (e.g., spawning external CLI diff/merge/editor binaries, custom `PATH` additions).
-  - Explore lightweight bundled terminal option inside MAS build for local repos if needed (beyond `open -a Terminal <folder>`), and audit any other non-MAS-compatible features.
+  - Test the new built-in SSH terminal in Electron/MAS and audit any other non-MAS-compatible features.
 * **Repo & Branch Dropdown Menu Speed (`app.js`)**:
   - Split `buildRepoMenuItem()` in `repoClicked('menu')` into `getRepoMenuMeta(i)` (cached per menu open via `repoMetaCache`) and fresh `new gui.MenuItem(...)` instantiation, deduplicating `fs.existsSync()` (once per repo instead of up to 6×) and caching provider icon paths by `remoteURL` across clicks in `repoProviderIconCache`.
   - Changed `clicked-branch` back to fire-and-forget `gitFetch()` so the branch menu opens immediately without waiting on remote network/SSH latency.
