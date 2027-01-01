@@ -2168,7 +2168,7 @@ async function _callback( name, event){
         console.log('Help pressed');
         
         let fileName = STARTDIR + pathsep + 'HELP' + pathsep + event.name + '.html';
-        let text = fs.readFileSync(fileName);
+        let text = fs.readFileSync(fileName, 'utf8');
         let title = 'Help on ' + event.name;
                         
         // Update text            
@@ -2187,9 +2187,13 @@ async function _callback( name, event){
         
         // Local function - update text in html
         function updateText( name, title, text){
-            help_win.document.getElementById("inner-content").innerHTML= text; // Set text in window
-            help_win.document.getElementById("title").innerText= title; // Set window title
-            help_win.document.getElementById("name").innerText= name; // Set document first header  
+            if (help_win && typeof help_win.setHelpContent === 'function') {
+                help_win.setHelpContent(name, title, text);
+            } else {
+                help_win.document.getElementById("inner-content").innerHTML= text; // Set text in window
+                help_win.document.getElementById("title").innerText= title; // Set window title
+                help_win.document.getElementById("name").innerText= name; // Set document first header
+            }
             help_win.focus();         
         };
                 

@@ -679,10 +679,14 @@
                 const html = fs.readFileSync(path.join(process.cwd(), 'HELP', file), 'utf8');
                 nw.Window.open('HELP/TEMPLATE_help.html', { width: 1000, height: 800, position: 'center', focus: true }, function(helpWin) {
                     helpWin.on('loaded', function() {
-                        const doc = helpWin.window.document;
-                        doc.getElementById('inner-content').innerHTML = html;
-                        doc.getElementById('title').innerText = title;
-                        doc.getElementById('name').innerText = title;
+                        if (helpWin.window && typeof helpWin.window.setHelpContent === 'function') {
+                            helpWin.window.setHelpContent(title, title, html);
+                        } else {
+                            const doc = helpWin.window.document;
+                            doc.getElementById('inner-content').innerHTML = html;
+                            doc.getElementById('title').innerText = title;
+                            doc.getElementById('name').innerText = title;
+                        }
                         helpWin.focus();
                     });
                 });

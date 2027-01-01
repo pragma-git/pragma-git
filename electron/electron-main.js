@@ -40,6 +40,60 @@ global.__pragmaShared = {
 // Track open BrowserWindows by id and webContents.id
 const windowRegistry = new Map();
 
+// Persist window bounds by `options.id` (matching NW.js nw.Window.open({ id }) behavior)
+let windowBoundsCache = null;
+
+function getWindowBoundsFile() {
+    return path.join(app.getPath('userData'), 'nw-window-bounds.json');
+}
+
+function getWindowBoundsCache() {
+    if (windowBoundsCache !== null) return windowBoundsCache;
+    try {
+        const raw = fs.readFileSync(getWindowBoundsFile(), 'utf8');
+        const parsed = JSON.parse(raw);
+        windowBoundsCache = (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch {
+        windowBoundsCache = {};
+    }
+    return windowBoundsCache;
+}
+
+function isBoundsVisibleOnAnyDisplay(bounds) {
+    if (!bounds || typeof bounds.x !== 'number' || typeof bounds.y !== 'number' ||
+        typeof bounds.width !== 'number' || typeof bounds.height !== 'number') {
+        return false;
+    }
+    if (bounds.width < 100 || bounds.height < 60) return false;
+    const displays = screen.getAllDisplays();
+    return displays.some((d) => {
+        const wa = d.workArea;
+        return bounds.x < wa.x + wa.width - 40 &&
+               bounds.x + bounds.width > wa.x + 40 &&
+               bounds.y < wa.y + wa.height - 40 &&
+               bounds.y + bounds.height > wa.y;
+    });
+}
+
+function loadSavedWindowBounds(id) {
+    if (!id || id === 'main_win') return null;
+    const saved = getWindowBoundsCache()[id];
+    return isBoundsVisibleOnAnyDisplay(saved) ? saved : null;
+}
+
+function saveWindowBounds(id, win) {
+    if (!id || id === 'main_win' || !win || win.isDestroyed()) return;
+    if (win.isMinimized() || win.isMaximized() || (typeof win.isFullScreen === 'function' && win.isFullScreen())) return;
+    try {
+        const b = win.getBounds();
+        if (!isBoundsVisibleOnAnyDisplay(b)) return;
+        const cache = getWindowBoundsCache();
+        cache[id] = { x: b.x, y: b.y, width: b.width, height: b.height };
+        fs.mkdirSync(path.dirname(getWindowBoundsFile()), { recursive: true });
+        fs.writeFileSync(getWindowBoundsFile(), JSON.stringify(cache, null, 2), 'utf8');
+    } catch {}
+}
+
 /**
  * Reads the `window` block from package.json so Electron opens `app.html` with
  * the same dimensions, frame, and icon settings originally defined for NW.js.
@@ -85,12 +139,39 @@ function createNwCompatibleWindow(targetUrl, options = {}) {
         }
     };
 
-    if (options.position === 'center') {
+    const savedBounds = loadSavedWindowBounds(options.id);
+    if (savedBounds) {
+        winOpts.x = savedBounds.x;
+        winOpts.y = savedBounds.y;
+        winOpts.width = savedBounds.width;
+        winOpts.height = savedBounds.height;
+    } else if (options.position === 'center') {
         winOpts.center = true;
     }
 
     const win = new BrowserWindow(winOpts);
     remoteMain.enable(win.webContents);
+
+    // Save window size/position when moved, resized, or closed (for windows with an id)
+    if (options.id && options.id !== 'main_win') {
+        let saveBoundsTimer = null;
+        const scheduleSaveBounds = () => {
+            if (saveBoundsTimer) clearTimeout(saveBoundsTimer);
+            saveBoundsTimer = setTimeout(() => {
+                saveBoundsTimer = null;
+                saveWindowBounds(options.id, win);
+            }, 250);
+        };
+        win.on('resize', scheduleSaveBounds);
+        win.on('move', scheduleSaveBounds);
+        win.on('close', () => {
+            if (saveBoundsTimer) {
+                clearTimeout(saveBoundsTimer);
+                saveBoundsTimer = null;
+            }
+            saveWindowBounds(options.id, win);
+        });
+    }
 
     win.webContents.on('console-message', (event) => {
         if (event.level === 'warning' || event.level === 'error' || event.level >= 2) {
