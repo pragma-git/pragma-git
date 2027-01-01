@@ -1178,7 +1178,7 @@ async function _callback( name, event){
         //       
             
             // Works only to open a terminal in folder (can not be used for ssh, since I don't know how a custom terminal takes commands)
-            if (( state.tools.terminal.trim() !== '' ) && !folder.startsWith('ssh:') ) {
+            if (!process.mas && ( state.tools.terminal.trim() !== '' ) && !folder.startsWith('ssh:') ) {
                 try{
                     multiPlatformStartApp( folder, state.tools.terminal, append=false)
                     break;  // End if success, otherwise continue with default
@@ -3323,8 +3323,8 @@ async function _callback( name, event){
             return;
         }
          
-        // Override terminal command from settings
-        if ( state.tools.fileBrowser.trim() !== '' ){
+        // Override file browser command from settings (disabled in Mac App Store sandbox)
+        if (!process.mas && state.tools.fileBrowser.trim() !== '' ){
             try{
                 multiPlatformStartApp( folder, state.tools.fileBrowser, append=true)
                 
@@ -10739,22 +10739,26 @@ function updateWithNewSettings(){                   // Call from window that mod
     // For systems that have multiple workspaces (virtual screens)
     showWindow(win); 
     
-    // Update path
-    setPath( state.tools.addedPath);
+    // Update path (skip custom PATH additions in Mac App Store sandbox)
+    if (!process.mas) {
+        setPath( state.tools.addedPath);
+    }
 
     
-    // Blank external diff -> use built in pragma-merge
-    if ( state.tools.difftool.trim().length == 0 ){
+    // Blank external diff (or any value under MAS sandbox) -> use built in pragma-merge
+    if ( process.mas || state.tools.difftool.trim().length == 0 ){
         state.tools.difftool = "pragma-git";
     }      
     
-    // Blank external merge -> use built in pragma-merge
-    if ( state.tools.mergetool.trim().length == 0 ){
+    // Blank external merge (or any value under MAS sandbox) -> use built in pragma-merge
+    if ( process.mas || state.tools.mergetool.trim().length == 0 ){
         state.tools.mergetool = "pragma-git";
     }   
 
-    // Blank external editor -> use built in pragma-merge
+    // Blank external editor -> use built in pragma-merge (under MAS sandbox, allow only pragma-merge or system)
     if ( !state.tools.editor || state.tools.editor.trim().length == 0 ){
+        state.tools.editor = "pragma-merge";
+    } else if ( process.mas && state.tools.editor.trim().toLowerCase() !== 'system' ){
         state.tools.editor = "pragma-merge";
     }
 

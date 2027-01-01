@@ -866,10 +866,11 @@
                     <br>
                  
                   
-                <h3>Git & system tools (built-in if empty)</h3>  
+                <div id="systemToolsSection">
+                <h3 id="systemToolsHeading">Git & system tools (built-in if empty)</h3>  
     
                     <table class="systemToolsTable">
-                        <tr class="tools">
+                        <tr class="tools" id="gitDiffToolRow">
                             <td>
                                 <label for="gitDiffTool"> Diff tool :</label><br>
                                 <input id="gitDiffTool" type="text"  style="width: 100%;" onChange="_callback('gitDiffTool', this)" />
@@ -877,7 +878,7 @@
                         </tr>
                         
 
-                        <tr class="tools">                          
+                        <tr class="tools" id="gitMergeToolRow">                          
                              <td>                
                                 <label for="gitMergeTool"> Merge tool (often same as diff tool):</label><br>
                                 <input id="gitMergeTool" type="text"  style="width: 100%;" placeholder="Name of merge tool" onChange="_callback('gitMergeTool', this)" />
@@ -885,15 +886,26 @@
                         </tr>
                         
 
-                        <tr class="tools">                          
+                        <tr class="tools" id="editorToolRow">                          
                              <td>                
-                                <label for="editorTool"> Editor ("pragma-merge", "system", or path to editor) :</label><br>
-                                <input id="editorTool" type="text"  style="width: 100%;" placeholder="pragma-merge (if empty), system, or editor" onChange="_callback('editorTool', this)" />
+                                <div id="editorToolInputRow">
+                                    <label for="editorTool"> Editor ("pragma-merge", "system", or path to editor) :</label><br>
+                                    <input id="editorTool" type="text"  style="width: 100%;" placeholder="pragma-merge (if empty), system, or editor" onChange="_callback('editorTool', this)" />
+                                </div>
+                                <div id="editorModeMasRow" style="display: none; font-size: 9pt;">
+                                    <span>Editor:</span>
+                                    <label style="margin-left: 8px; cursor: pointer;">
+                                        <input type="radio" name="editorModeMas" id="editorModePragma" value="pragma-merge" onChange="_callback('editorModeMas', this)"> Pragma-git editor
+                                    </label>
+                                    <label style="margin-left: 8px; cursor: pointer;">
+                                        <input type="radio" name="editorModeMas" id="editorModeSystem" value="system" onChange="_callback('editorModeMas', this)"> System editor
+                                    </label>
+                                </div>
                             </td>
                         </tr>
                         
 
-                        <tr class="tools"> 
+                        <tr class="tools" id="fileBrowserRow"> 
 
                             <td>                
                                 <label for="fileBrowser"> File browser (open when clicking 
@@ -904,7 +916,7 @@
                         </tr>
                         
 
-                        <tr class="tools">                     
+                        <tr class="tools" id="terminalToolRow">                     
                              <td>                
                                 <label for="terminal"> Terminal (open when clicking                                    
                                     <img height="17" width="17" style="  vertical-align: middle;"  src="images/terminal_black.png" onClick="opener._callback('clicked-terminal')"> ) : 
@@ -923,13 +935,14 @@
                         </tr>
                         
 
-                        <tr class="tools">                    
+                        <tr class="tools" id="pathAdditionRow">                    
                              <td>
                                 <label for="pathAddition"> Path (additions here, if diff, merge, git-lfs, etc are not in system path) : </label><br>
                                 <textarea id="pathAddition" type="text" style="width: 100%;  height: 10em; font-family:unset" onChange="_callback('pathAddition', this)" /> </textarea><br>
                             </td>
                         </tr>
                     </table>
+                </div>
                     
                     <br>
     
@@ -1481,7 +1494,7 @@
                                     </tr><tr> 
                                         <td> &nbsp; Latest version : &nbsp; </td> 
                                         <td> <span id='latestVersion' style="font-size: 9pt;"></span>
-                                            <a href='https://github.com/pragma-git/pragma-git/releases/latest' style="font-size:11" onclick="require('nw.gui').Shell.openExternal( this.href );return false;">[Download page]</a>
+                                            <a href='https://github.com/pragma-git/pragma-git/releases/latest' style="font-size:11" onclick="require('nw.gui').Shell.openExternal( this.href );return false;">[Download from GitHub]</a>
                                         </td>
                                     </tr><tr> 
                                         <td><br></td>

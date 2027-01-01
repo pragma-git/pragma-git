@@ -1274,8 +1274,8 @@
                      
                     <p> Pragma-git can open the file browser or a terminal, in the path of the current repository.  
                     If you have your favorite file browser or terminal installed, you can add the path for it to be used instead of the system defaults (blank field).  </p>
-                    </p>
                     
+                    <p><b>Mac App Store version:</b> Because of macOS App Sandbox restrictions, external diff, merge, file browser, terminal, and custom path settings are hidden. Only the <b>Editor</b> option (<code>Pragma-git editor</code> or <code>System editor</code>) is shown, and the built-in diff, merge, and SSH terminal tools are used automatically.</p>
                     
                     The settings for external tools are :
                 </dd>
@@ -1285,9 +1285,11 @@
                 <br>
                 <dd><b>- Merge tool </b> , lets Pragma-git help you solve file conflicts where git cannot decide safely on its own (conflicts arising from Merges, or Pull from remote repository where work has been done in both places)  </dd>
                 <br>
+                <dd><b>- Editor </b> , choose <code>pragma-merge</code> (built-in editor, default if empty), <code>system</code> (OS default application), or enter the path to an external editor. In the Mac App Store version, choose between <b>Pragma-git editor</b> and <b>System editor</b>.  </dd>
+                <br>
                 <dd><b>- File browser </b> , the path to preferred file browser (or empty for system default).    </dd>
                 <br>
-                <dd><b>- Terminal </b> , the path to preferred terminal (or empty for system default).   </dd>
+                <dd><b>- Terminal </b> , the path to preferred terminal (or empty for system default). For SSH repositories, you can also choose between the built-in <b>Pragma-git terminal</b> and your <b>System default</b> terminal.   </dd>
                 <br>
                 <dd><b>- Addition to path </b> , if the external tools do not open, their path may not be accessible to Pragma-git.  
                     This can be fixed, by adding the path to the tools in this field.

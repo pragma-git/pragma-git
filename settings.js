@@ -1230,6 +1230,11 @@ async function _callback( name, event){
             event.value = state.tools.editor;
             opener.saveSettings();
             break;
+        }
+        case 'editorModeMas': {
+            state.tools.editor = event.value === 'system' ? 'system' : 'pragma-merge';
+            opener.saveSettings();
+            break;
         }        
         case 'fileBrowser': {
             state.tools.fileBrowser = event.value;
@@ -1569,19 +1574,26 @@ async function closeWindow(){
     if ( !('tools' in state) ){
         state.tools = {};
     }
-    state.tools.difftool = document.getElementById('gitDiffTool').value;
-    state.tools.mergetool = document.getElementById('gitMergeTool').value;
-    if (document.getElementById('editorTool')) {
-        let edVal = document.getElementById('editorTool').value.trim();
-        state.tools.editor = edVal === '' ? 'pragma-merge' : edVal;
+    if (process.mas) {
+        const editorModeSystemRadio = document.getElementById('editorModeSystem');
+        if (editorModeSystemRadio) {
+            state.tools.editor = editorModeSystemRadio.checked ? 'system' : 'pragma-merge';
+        }
+    } else {
+        state.tools.difftool = document.getElementById('gitDiffTool').value;
+        state.tools.mergetool = document.getElementById('gitMergeTool').value;
+        if (document.getElementById('editorTool')) {
+            let edVal = document.getElementById('editorTool').value.trim();
+            state.tools.editor = edVal === '' ? 'pragma-merge' : edVal;
+        }
+        state.tools.terminal = document.getElementById('terminal').value;
+        const sshTermSystemRadio = document.getElementById('sshTerminalSystem');
+        if (sshTermSystemRadio) {
+            state.tools.sshTerminalMode = sshTermSystemRadio.checked ? 'system' : 'builtin';
+        }
+        state.tools.fileBrowser = document.getElementById('fileBrowser').value;
+        state.tools.addedPath = document.getElementById('pathAddition').value;
     }
-    state.tools.terminal = document.getElementById('terminal').value;
-    const sshTermSystemRadio = document.getElementById('sshTerminalSystem');
-    if (sshTermSystemRadio) {
-        state.tools.sshTerminalMode = sshTermSystemRadio.checked ? 'system' : 'builtin';
-    }
-    state.tools.fileBrowser = document.getElementById('fileBrowser').value;
-    state.tools.addedPath = document.getElementById('pathAddition').value;
     
     // Read collapsible into state
     state.settingsWindow = {}; 
@@ -2231,15 +2243,34 @@ async function drawSoftwareTab(document){
     document.getElementById('maxRecentRepos').value = (state.maxRecentRepos !== undefined) ? state.maxRecentRepos : 5;
     
     
+    const isMas = Boolean(process.mas);
+    const systemToolsHeading = document.getElementById('systemToolsHeading');
+    if (systemToolsHeading) {
+        systemToolsHeading.textContent = isMas ? 'Editor' : 'Git & system tools (built-in if empty)';
+    }
+    for (const rowId of ['gitDiffToolRow', 'gitMergeToolRow', 'fileBrowserRow', 'terminalToolRow', 'pathAdditionRow']) {
+        const rowEl = document.getElementById(rowId);
+        if (rowEl) rowEl.style.display = isMas ? 'none' : '';
+    }
+    const editorToolInputRow = document.getElementById('editorToolInputRow');
+    if (editorToolInputRow) editorToolInputRow.style.display = isMas ? 'none' : '';
+    const editorModeMasRow = document.getElementById('editorModeMasRow');
+    if (editorModeMasRow) editorModeMasRow.style.display = isMas ? '' : 'none';
+
+    const editorVal = (state.tools.editor && state.tools.editor.trim() !== '') ? state.tools.editor.trim() : 'pragma-merge';
     document.getElementById('gitDiffTool').value = state.tools.difftool;
     document.getElementById('gitMergeTool').value = state.tools.mergetool;
     if (document.getElementById('editorTool')) {
-        document.getElementById('editorTool').value = (state.tools.editor && state.tools.editor.trim() !== '') ? state.tools.editor : 'pragma-merge';
+        document.getElementById('editorTool').value = editorVal;
     }
+    const editorModePragmaEl = document.getElementById('editorModePragma');
+    const editorModeSystemEl = document.getElementById('editorModeSystem');
+    if (editorModePragmaEl) editorModePragmaEl.checked = (editorVal.toLowerCase() !== 'system');
+    if (editorModeSystemEl) editorModeSystemEl.checked = (editorVal.toLowerCase() === 'system');
     document.getElementById('terminal').value = state.tools.terminal;
     const sshTermModeRow = document.getElementById('sshTerminalModeRow');
     if (sshTermModeRow) {
-        sshTermModeRow.style.display = process.mas ? 'none' : '';
+        sshTermModeRow.style.display = isMas ? 'none' : '';
     }
     const sshTermMode = (state.tools && state.tools.sshTerminalMode === 'system') ? 'system' : 'builtin';
     const sshTermBuiltinEl = document.getElementById('sshTerminalBuiltin');

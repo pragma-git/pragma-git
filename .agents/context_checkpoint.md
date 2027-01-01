@@ -24,9 +24,12 @@
   - Added `openShell(sshUrl, options)` to `SshConnectionPool` in `ssh_folder/ssh-connection-pool.js`, keeping the pooled connection active (`activeOps`) for the lifetime of the shell channel and supporting `resize(rows, cols)`.
   - Created `sshTerminal.html` and `sshTerminal.js` styled like macOS Terminal (`SF Mono` / `Menlo` / `Monaco`, blinking block cursor, macOS Basic light & Pro dark 16-color ANSI palettes, live light/dark switching, reconnect button, auto `cd` to the remote repo folder).
   - Wired `showSshTerminal(folder)` / `onSshTerminalClosed()` in `app.js` and updated `clicked-terminal` to open the built-in terminal for `ssh:` repos (forced on MAS via `process.mas`; selectable via `state.tools.sshTerminalMode` `'builtin'` / `'system'` radio buttons in Settings → Software otherwise, defaulting to `'builtin'`).
-* **TODO — Mac App Store (MAS) Compatibility**:
-  - Hide UI controls/settings that aren't allowed under App Sandbox when `process.mas === true` (e.g., spawning external CLI diff/merge/editor binaries, custom `PATH` additions).
-  - Test the new built-in SSH terminal in Electron/MAS and audit any other non-MAS-compatible features.
+* **Mac App Store (MAS) Compatibility (`settings.html`, `settings.js`, `app.js`)**:
+  - In Settings → Software, wrapped **Git & system tools** in `#systemToolsSection` (`#systemToolsHeading`). When `process.mas` is truthy, hides `#gitDiffToolRow`, `#gitMergeToolRow`, `#fileBrowserRow`, `#terminalToolRow` (including `#sshTerminalModeRow`), `#pathAdditionRow`, and `#editorToolInputRow`, renames the heading to `Editor`, and shows `#editorModeMasRow` (`Pragma-git editor` / `System editor` radio buttons wired to `editorModeMas`).
+  - Guarded `closeWindow()` in `settings.js` so hidden tool fields are not overwritten in MAS (only `state.tools.editor` is read from `#editorModeSystem`).
+  - Added `process.mas` runtime guards in `app.js`: skips `setPath(state.tools.addedPath)`, forces `difftool`/`mergetool` to `"pragma-git"`, restricts `editor` to `"pragma-merge"` or `"system"`, and ignores custom `state.tools.fileBrowser` and `state.tools.terminal` commands.
+  - Updated System Info link text in `settings.html` from `[Download page]` to `[Download from GitHub]`, and updated `HELP/Settings.html` to document `Editor`, `SSH terminal`, and the Mac App Store sandbox behavior.
+  - Remaining: test the built-in SSH terminal in Electron/MAS and check `spawn('open', [folder, '-a', 'Terminal.app'])` for local repos under MAS App Sandbox.
 * **Repo & Branch Dropdown Menu Speed (`app.js`)**:
   - Split `buildRepoMenuItem()` in `repoClicked('menu')` into `getRepoMenuMeta(i)` (cached per menu open via `repoMetaCache`) and fresh `new gui.MenuItem(...)` instantiation, deduplicating `fs.existsSync()` (once per repo instead of up to 6×) and caching provider icon paths by `remoteURL` across clicks in `repoProviderIconCache`.
   - Changed `clicked-branch` back to fire-and-forget `gitFetch()` so the branch menu opens immediately without waiting on remote network/SSH latency.
