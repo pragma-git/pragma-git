@@ -61,7 +61,7 @@ function deriveRelativePathFromTempPath(localTempPath) {
     return '';
 }
 
-function syncExistingBuiltInEditorWindows() {
+async function syncExistingBuiltInEditorWindows() {
     let getOpenFn = (MAIN && typeof MAIN.getOpenPragmaMergeFilesForRepo === 'function')
         ? MAIN.getOpenPragmaMergeFilesForRepo.bind(MAIN)
         : (typeof global.getOpenPragmaMergeFilesForRepo === 'function' ? global.getOpenPragmaMergeFilesForRepo : null);
@@ -70,7 +70,8 @@ function syncExistingBuiltInEditorWindows() {
         : (typeof global.registerPragmaMergeCloseCallback === 'function' ? global.registerPragmaMergeCloseCallback : null);
 
     if (!getOpenFn || !repoSshUrl) return;
-    let openEntries = getOpenFn(repoSshUrl) || [];
+    let openEntries = (await getOpenFn(repoSshUrl)) || [];
+    if (!Array.isArray(openEntries)) return;
     for (let entry of openEntries) {
         if (!entry || !entry.filePath || (entry.mode && !String(entry.mode).startsWith('--rw'))) continue;
         let relPath = deriveRelativePathFromTempPath(entry.filePath);
@@ -153,7 +154,7 @@ async function initSshFileBrowser() {
         }
     });
 
-    syncExistingBuiltInEditorWindows();
+    await syncExistingBuiltInEditorWindows();
     renderOpenFilesList();
     await loadDirectory('');
 }

@@ -9488,8 +9488,10 @@ function displayLongAlert(title, message, type){
             let messageHtmlFormat = '<code>' + message.replaceAll('\n', '<br>')+ '</code>';
             messageHtmlFormat = makeGitCommandRunnable( messageHtmlFormat);
             
-            console.log('win.cWindow.left = ' + win.cWindow.left);
-            console.log('win.cWindow.top = ' + win.cWindow.top);
+            if (win && win.cWindow) {
+                console.log('win.cWindow.left = ' + win.cWindow.left);
+                console.log('win.cWindow.top = ' + win.cWindow.top);
+            }
         
             console.log(gui.Window.get());
         

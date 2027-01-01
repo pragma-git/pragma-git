@@ -210,6 +210,11 @@ async function getHistory(){
     try{
         await simpleGit(settingsDir).log( [ file ], onHistory);
         function onHistory(err, result){
+            if (err || !result || !Array.isArray(result.all)) {
+                cachedHistory = [];
+                console.log('Notes history unavailable:', err ? (err.message || err) : 'empty result');
+                return;
+            }
             console.log(result); 
             cachedHistory = result.all; 
             console.log(' ============ Found N = ' + cachedHistory.length);
