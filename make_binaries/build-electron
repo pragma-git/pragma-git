@@ -179,16 +179,19 @@ function ensure_mas_git_for_arch() {
 
     local dest_dir="$bundle_dir/git/$target_arch"
     local git_bin="$dest_dir/bin/git"
+    local osxkeychain_bin="$dest_dir/libexec/git-core/git-credential-osxkeychain"
 
-    if [ -x "$git_bin" ]; then
+    if [ -x "$git_bin" ] && [ -x "$osxkeychain_bin" ]; then
         local stored_ver
         stored_ver="$("$git_bin" --version 2>/dev/null | extract_semver || true)"
         if [ "$stored_ver" = "$installed_ver" ]; then
-            echo "OK: bundled git ($target_arch) already matches installed v${installed_ver} (skipping download)."
+            echo "OK: bundled git ($target_arch) + git-credential-osxkeychain already match installed v${installed_ver} (skipping download)."
             record_step 0 "Bundled git ($target_arch): v${installed_ver} (not downloaded, already matches installed)"
             return 0
         fi
         echo "Stored git ($target_arch) is v${stored_ver:-unknown}, installed is v${installed_ver} — rebuilding..."
+    elif [ -x "$git_bin" ]; then
+        echo "Stored git ($target_arch) is missing git-credential-osxkeychain — rebuilding v${installed_ver}..."
     else
         echo "No stored git ($target_arch) found — downloading and building v${installed_ver}..."
     fi
@@ -217,61 +220,59 @@ function ensure_mas_git_for_arch() {
     local cflags="-O2 -arch ${mac_arch} -mmacosx-version-min=11.0"
     local ldflags="-arch ${mac_arch} -mmacosx-version-min=11.0"
 
+    local git_make_flags=(
+        prefix="/"
+        RUNTIME_PREFIX=1
+        NO_INSTALL_HARDLINKS=1
+        NO_FINK=1
+        NO_DARWIN_PORTS=1
+        NO_HOMEBREW=1
+        NO_GETTEXT=1
+        NO_PERL=1
+        NO_TCLTK=1
+        NO_PYTHON=1
+        NO_LIBPCRE2=1
+        NO_OPENSSL=1
+        APPLE_COMMON_CRYPTO=1
+        CFLAGS="$cflags"
+        LDFLAGS="$ldflags"
+    )
+
     echo "Building standalone git ${installed_ver} for ${target_arch} (${mac_arch})..."
-    if ! make -C "$src_dir" -j"$jobs" \
-        prefix="/" \
-        RUNTIME_PREFIX=1 \
-        NO_INSTALL_HARDLINKS=1 \
-        NO_FINK=1 \
-        NO_DARWIN_PORTS=1 \
-        NO_HOMEBREW=1 \
-        NO_GETTEXT=1 \
-        NO_PERL=1 \
-        NO_TCLTK=1 \
-        NO_PYTHON=1 \
-        NO_LIBPCRE2=1 \
-        NO_OPENSSL=1 \
-        APPLE_COMMON_CRYPTO=1 \
-        CFLAGS="$cflags" \
-        LDFLAGS="$ldflags" \
-        all; then
+    if ! make -C "$src_dir" -j"$jobs" "${git_make_flags[@]}" all; then
         record_step 1 "Bundled git ($target_arch): v${installed_ver} (downloaded, build failed)"
         return 1
     fi
 
-    if ! make -C "$src_dir" \
-        prefix="/" \
-        DESTDIR="$dest_dir" \
-        RUNTIME_PREFIX=1 \
-        NO_INSTALL_HARDLINKS=1 \
-        NO_FINK=1 \
-        NO_DARWIN_PORTS=1 \
-        NO_HOMEBREW=1 \
-        NO_GETTEXT=1 \
-        NO_PERL=1 \
-        NO_TCLTK=1 \
-        NO_PYTHON=1 \
-        NO_LIBPCRE2=1 \
-        NO_OPENSSL=1 \
-        APPLE_COMMON_CRYPTO=1 \
-        CFLAGS="$cflags" \
-        LDFLAGS="$ldflags" \
-        install; then
+    if ! make -C "$src_dir" DESTDIR="$dest_dir" "${git_make_flags[@]}" install; then
         record_step 1 "Bundled git ($target_arch): v${installed_ver} (downloaded, install failed)"
         return 1
     fi
+
+    echo "Building git-credential-osxkeychain for ${target_arch} (${mac_arch})..."
+    if ! make -C "$src_dir/contrib/credential/osxkeychain" \
+        CC="cc" \
+        "${git_make_flags[@]}" \
+        git-credential-osxkeychain; then
+        record_step 1 "Bundled git ($target_arch): v${installed_ver} (git-credential-osxkeychain build failed)"
+        return 1
+    fi
+    cp "$src_dir/contrib/credential/osxkeychain/git-credential-osxkeychain" "$osxkeychain_bin"
+    chmod 755 "$osxkeychain_bin"
 
     rm -rf "$dest_dir/share/man" "$dest_dir/share/locale" "$dest_dir/share/doc"
     cp "$src_dir/COPYING" "$dest_dir/COPYING"
 
     local bad_deps
-    bad_deps="$(otool -L "$git_bin" | tail -n +2 | awk '{print $1}' | grep -vE '^(/usr/lib/|/System/Library/|@)' || true)"
-    if [ -n "$bad_deps" ]; then
-        echo "WARNING: Non-system dylib dependencies detected in $git_bin:" >&2
-        echo "$bad_deps" >&2
-        record_step 1 "Bundled git ($target_arch): v${installed_ver} (downloaded, non-system dylib dependency)"
-        return 1
-    fi
+    for bin_to_check in "$git_bin" "$osxkeychain_bin"; do
+        bad_deps="$(otool -L "$bin_to_check" | tail -n +2 | awk '{print $1}' | grep -vE '^(/usr/lib/|/System/Library/|@)' || true)"
+        if [ -n "$bad_deps" ]; then
+            echo "WARNING: Non-system dylib dependencies detected in $bin_to_check:" >&2
+            echo "$bad_deps" >&2
+            record_step 1 "Bundled git ($target_arch): v${installed_ver} (downloaded, non-system dylib dependency)"
+            return 1
+        fi
+    done
 
     record_step 0 "Bundled git ($target_arch): v${installed_ver} (downloaded and built)"
     return 0

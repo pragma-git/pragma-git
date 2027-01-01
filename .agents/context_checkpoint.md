@@ -20,4 +20,8 @@
 ---
 
 ### 🐛 Open Bugs & Blockers
-* **MAS credentials check pending**: `lib/pragma-credentials-lib.js:122` shells out to bare `git` (from `PATH`) instead of bundled MAS `git`; verify after rebuilding `--mas-dev` with folder bookmarks.
+* **MAS `git-credential-osxkeychain` bundling (uncommitted)**:
+  - Updated `make_binaries/build-electron` (`ensure_mas_git_for_arch`) to build and install `contrib/credential/osxkeychain/git-credential-osxkeychain` into `libexec/git-core/` using the same `git_make_flags` (`NO_GETTEXT=1`, `NO_HOMEBREW=1`, etc.) as the main git build, check `otool -L` on both binaries, and require `git-credential-osxkeychain` before skipping a cached git build.
+  - Updated `app.js` `multiPlatformExecSync()` on macOS to inject `resolveBundledGitToolchain()` (`PATH`, `GIT_EXEC_PATH`, `GIT_TEMPLATE_DIR`) and `configFilePath()` to write `pragma-git-config-mas` with `credential.helper = osxkeychain` when `process.mas` is true.
+  - Logged errors in `lib/pragma-credentials-lib.js` `getCredential()` catch block.
+  - Next step: re-run `./make_binaries/build-electron --mas-dev --arm64` (with network access) and test credentials in System Info.

@@ -5215,6 +5215,28 @@ function configFilePath( folder = ''){
         
         configfile = devConfigFilePath;
     }
+
+    // For Mac App Store sandboxed builds, ensure bundled git-credential-osxkeychain is configured
+    if (process.mas) {
+        const EOL = '\n';
+        const masConfigFilePath = settingsDir + pathsep + 'pragma-git-config-mas';
+        const baseConfigNormalized = configfile.replaceAll('\\', '/');
+        let masConfigText = '';
+        masConfigText += '# DO NOT CHANGE -- Automatically generated file for Mac App Store builds' + EOL;
+        masConfigText += '[include]' + EOL;
+        masConfigText += `    path = "${baseConfigNormalized}"` + EOL;
+        masConfigText += '' + EOL;
+        masConfigText += '[credential]' + EOL;
+        masConfigText += '    helper = osxkeychain' + EOL;
+        masConfigText += '    useHttpPath = true' + EOL;
+        try {
+            fs.mkdirSync(settingsDir, { recursive: true });
+            fs.writeFileSync(masConfigFilePath, masConfigText);
+            configfile = masConfigFilePath;
+        } catch (err) {
+            console.warn('Failed to write MAS git config:', err && err.message ? err.message : err);
+        }
+    }
  
     // console.log('Config file = ' + configfile);
     // pragmaLog('Config file = ' + configfile);
@@ -8397,6 +8419,23 @@ async function multiPlatformExecSync( folder, cmd, forcelocal = false, mode, tim
     // MacOS or Linux
     //
 	if ( (process.platform === 'darwin') || (process.platform === 'linux') ) {
+        if (process.platform === 'darwin' && (!folder || !folder.startsWith('ssh:')) && typeof simpleGit !== 'undefined' && typeof simpleGit.resolveBundledGitToolchain === 'function') {
+            const bundled = simpleGit.resolveBundledGitToolchain();
+            if (bundled) {
+                const baseEnv = Object.assign({}, process.env, options.env || {});
+                const pathParts = [bundled.gitBinDir];
+                if (bundled.lfsDir) pathParts.push(bundled.lfsDir);
+                const existingPath = baseEnv.PATH || '/usr/bin:/bin';
+                baseEnv.PATH = pathParts.join(path.delimiter) + path.delimiter + existingPath;
+                if (bundled.execPath && !baseEnv.GIT_EXEC_PATH) {
+                    baseEnv.GIT_EXEC_PATH = bundled.execPath;
+                }
+                if (bundled.templateDir && !baseEnv.GIT_TEMPLATE_DIR) {
+                    baseEnv.GIT_TEMPLATE_DIR = bundled.templateDir;
+                }
+                options.env = baseEnv;
+            }
+        }
         try {
             return await runCommandWithTimeout(cmd, options, timeoutInMs);
         } catch (err) {
