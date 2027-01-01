@@ -1,0 +1,105 @@
+# Electron packaging configuration for Pragma-git.
+# Invoked by make_binaries/build-electron (from the repository root).
+#
+# All native modules in this repo (@hackolade/keytar, registry-js,
+# @node-rs/crc32, fsevents) use N-API prebuilds, so npmRebuild is disabled.
+
+appId: io.github.pragma-git
+productName: Pragma-git
+copyright: "Copyright © Jan Axelsson"
+
+directories:
+  output: ../dist-electron
+  buildResources: make_binaries
+
+# Do not recompile N-API prebuilds during packaging / cross-building.
+npmRebuild: false
+
+# Keep root-relative assets and code inside app.asar, excluding dev/NW.js files.
+files:
+  - "**/*"
+  - "!dist/**"
+  - "!dist-electron/**"
+  - "!make_binaries/**"
+  - "!automated-tests/**"
+  - "!.agents/**"
+  - "!.github/**"
+  - "!electron/electron-builder.yml"
+  - "!**/node_modules/nw-builder/**"
+  - "!**/node_modules/cpu-features/**"
+  - "!**/node_modules/ssh2/lib/protocol/crypto/build/**"
+  - "!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}"
+  - "!**/node_modules/.bin"
+  - "!**/*.map"
+
+# Extract native addons and executable helper scripts outside app.asar.
+asarUnpack:
+  - "**/*.node"
+  - "pragma-merge"
+  - "pragma-askpass"
+
+# ---------------------------------------------------------------------------
+# macOS (primary target)
+# ---------------------------------------------------------------------------
+mac:
+  category: public.app-category.developer-tools
+  icon: images/icon.icns
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: make_binaries/assets-mac/entitlements.plist
+  entitlementsInherit: make_binaries/assets-mac/entitlements.plist
+  extendInfo:
+    NSLocalNetworkUsageDescription: "Requires access to network to work with git remotely"
+  # Notarization uses APPLE_KEYCHAIN_PROFILE exported by make_binaries/build-electron.
+  notarize: true
+  target:
+    - target: dir
+      arch:
+        - arm64
+        - x64
+
+# ---------------------------------------------------------------------------
+# Windows (prepared — run make_binaries/build-electron --win)
+# ---------------------------------------------------------------------------
+win:
+  icon: images/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: "${productName}-${version}-electron-win-${arch}-setup.${ext}"
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+
+# ---------------------------------------------------------------------------
+# Linux (prepared — run make_binaries/build-electron --linux)
+# ---------------------------------------------------------------------------
+linux:
+  icon: images/icon.png
+  category: Development
+  synopsis: "The pragmatic git client"
+  desktop:
+    entry:
+      Name: Pragma-git
+      Comment: "The pragmatic git client"
+      Categories: Development;RevisionControl;
+  target:
+    - target: deb
+      arch:
+        - x64
+    - target: rpm
+      arch:
+        - x64
+  artifactName: "${productName}-${version}-electron-linux-${arch}.${ext}"
+
+deb:
+  afterInstall: make_binaries/assets-linux/postinst
+  afterRemove: make_binaries/assets-linux/postrm
+
+rpm:
+  afterInstall: make_binaries/assets-linux/postinst
+  afterRemove: make_binaries/assets-linux/postrm

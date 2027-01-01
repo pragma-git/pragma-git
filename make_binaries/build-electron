@@ -1,0 +1,331 @@
+#!/bin/bash
+# build-electron - Build, sign, notarize, and package Pragma-git (Electron)
+#
+# Usage:
+#   ./build-electron [OPTIONS]
+#
+# Description:
+#   Packages Pragma-git using electron-builder and electron/electron-builder.yml.
+#   Outputs are written to ../dist-electron (separate from NW.js ../dist).
+#   Defaults to signed and notarized macOS arm64 + x64 DMGs.
+#
+#   Prerequisites (run once from the repository root):
+#     npm install
+#     npm install --save-dev electron-builder
+#
+# Options:
+#   --mac              Build macOS arm64 + x64 DMG (default)
+#   --arm64            Build macOS arm64 DMG only
+#   --x64              Build macOS x64 DMG only
+#   --win              Build Windows x64 NSIS installer
+#   --linux            Build Linux x64 .deb and .rpm packages
+#   --all              Build macOS, Windows, and Linux targets
+#   --unsigned         Skip macOS code signing and notarization
+#   --version X.Y.Z    Override app version (default: package.json version)
+#   -h, --help, /?     Show this help text and exit
+#
+# Examples:
+#   ./build-electron --unsigned --arm64   Quick local Apple Silicon test DMG
+#   ./build-electron                      Signed & notarized macOS arm64 + x64
+#   ./build-electron --win                Windows x64 NSIS installer
+#   ./build-electron --linux              Linux x64 .deb and .rpm
+#   ./build-electron --version 2.3.0      Build with explicit version number
+#
+## Help -- prints header above (stops at '##')  (see https://github.com/JanAxelsson/cliHelpLine)
+if [ "$1" = "--help" ] || [ "$1" = "-h" ] || [ "$1" = "/?" ]; then sed -e '1{/^#!/d;}' -e '/^##/q' -e '/^[[:space:]]*$/d' -e 's/^#//g' -e 's/^ //g' "$0" | sed '$d'; exit 0; fi
+
+set -o pipefail
+
+# App signing and notarization (matches make_binaries/build)
+DEV_ID_CERT="Developer ID Application: HAKAN JAN ERIK AXELSSON (BV7CXXA5MP)"
+KEY_CHAIN_PROFILE="jans-notary-profile"
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+CONFIG_FILE="$REPO_ROOT/electron/electron-builder.yml"
+OUTPUT_DIR="$REPO_ROOT/../dist-electron"
+
+BUILD_MAC=false
+BUILD_WIN=false
+BUILD_LINUX=false
+MAC_ARCH_FLAGS=()
+UNSIGNED=false
+VERSION_OVERRIDE=""
+
+# Parse arguments
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --mac)
+            BUILD_MAC=true
+            ;;
+        --arm64)
+            BUILD_MAC=true
+            MAC_ARCH_FLAGS+=(--arm64)
+            ;;
+        --x64)
+            BUILD_MAC=true
+            MAC_ARCH_FLAGS+=(--x64)
+            ;;
+        --win)
+            BUILD_WIN=true
+            ;;
+        --linux)
+            BUILD_LINUX=true
+            ;;
+        --all)
+            BUILD_MAC=true
+            BUILD_WIN=true
+            BUILD_LINUX=true
+            ;;
+        --unsigned)
+            UNSIGNED=true
+            ;;
+        --version)
+            shift
+            if [ -z "$1" ]; then
+                echo "Error: --version requires a value (e.g. --version 2.3.0)"
+                exit 1
+            fi
+            VERSION_OVERRIDE="$1"
+            ;;
+        *)
+            echo "Unknown option: $1 (try --help)"
+            exit 1
+            ;;
+    esac
+    shift
+done
+
+# Default target: macOS (arm64 + x64)
+if ! $BUILD_MAC && ! $BUILD_WIN && ! $BUILD_LINUX; then
+    BUILD_MAC=true
+fi
+
+# Formatting helper (matches make_binaries/build)
+function formatReturn() {
+    local inCode=$1
+    echo -n '['
+    if [ "$inCode" -eq 0 ]; then
+        tput setaf 2 2>/dev/null || true
+        echo -n "OK"
+        tput sgr0 2>/dev/null || true
+        echo -n '] - '
+    else
+        tput setaf 1 2>/dev/null || true
+        echo -n "XX"
+        tput sgr0 2>/dev/null || true
+        echo -n '] - '
+    fi
+}
+
+echo ""
+echo "============================"
+echo "PREPARE ELECTRON BUILD"
+echo "============================"
+
+cd "$REPO_ROOT" || exit 1
+
+# Verify required Electron packages are installed
+MISSING_INSTALL_CMDS=()
+if [ ! -x "$REPO_ROOT/node_modules/.bin/electron" ] || [ ! -d "$REPO_ROOT/node_modules/@electron/remote" ]; then
+    echo "WARNING: Electron runtime dependencies are not installed."
+    MISSING_INSTALL_CMDS+=("npm install")
+fi
+
+ELECTRON_BUILDER="$REPO_ROOT/node_modules/.bin/electron-builder"
+if [ ! -x "$ELECTRON_BUILDER" ]; then
+    echo "WARNING: electron-builder is not installed."
+    MISSING_INSTALL_CMDS+=("npm install --save-dev electron-builder")
+fi
+
+if [ ${#MISSING_INSTALL_CMDS[@]} -gt 0 ]; then
+    echo ""
+    echo "Run the following from the repository root ($REPO_ROOT):"
+    for cmd in "${MISSING_INSTALL_CMDS[@]}"; do
+        echo "  $cmd"
+    done
+    echo ""
+    exit 1
+fi
+
+# Verify Electron config exists
+if [ ! -f "$CONFIG_FILE" ]; then
+    echo "Error: Config file not found: $CONFIG_FILE"
+    exit 1
+fi
+
+# Determine version (CLI override -> package.json)
+if [ -n "$VERSION_OVERRIDE" ]; then
+    VERSION="$VERSION_OVERRIDE"
+else
+    VERSION="$(node -p "require('./package.json').version")"
+fi
+
+echo "Repository : $REPO_ROOT"
+echo "Config     : $CONFIG_FILE"
+echo "Output dir : $OUTPUT_DIR"
+echo "Version    : $VERSION"
+echo "Targets    : mac=$BUILD_MAC win=$BUILD_WIN linux=$BUILD_LINUX unsigned=$UNSIGNED"
+
+# Ensure helper scripts keep executable bits before packaging
+chmod a+x "$REPO_ROOT/pragma-merge" "$REPO_ROOT/pragma-askpass" 2>/dev/null || true
+
+# Clean previous output directory
+rm -rf "$OUTPUT_DIR"
+mkdir -p "$OUTPUT_DIR"
+
+COMMON_ARGS=(
+    --config "$CONFIG_FILE"
+    --publish never
+    "-c.extraMetadata.version=$VERSION"
+)
+
+# Configure macOS signing & notarization
+if $UNSIGNED; then
+    echo "Signing    : disabled (--unsigned)"
+    COMMON_ARGS+=(
+        -c.mac.identity=null
+        -c.mac.notarize=false
+    )
+    unset CSC_NAME APPLE_KEYCHAIN_PROFILE
+else
+    echo "Signing    : $DEV_ID_CERT"
+    echo "Notary     : keychain profile '$KEY_CHAIN_PROFILE'"
+    export CSC_NAME="${DEV_ID_CERT#Developer ID Application: }"
+    export APPLE_KEYCHAIN_PROFILE="$KEY_CHAIN_PROFILE"
+fi
+
+if $BUILD_MAC && ! command -v create-dmg >/dev/null 2>&1; then
+    echo "WARNING: create-dmg is not installed (needed to build macOS DMGs)."
+    echo ""
+    echo "Install it with:"
+    echo "  brew install create-dmg"
+    echo ""
+    exit 1
+fi
+
+MAC_EXIT=0
+WIN_EXIT=0
+LINUX_EXIT=0
+OVERALL_EXIT=0
+
+function package_mac_dmg() {
+    local arch="$1"
+    local app_dir="$2"
+    local app_path="$app_dir/Pragma-git.app"
+    local dmg_name="$OUTPUT_DIR/Pragma-git-${VERSION}-electron-mac-${arch}.dmg"
+    local vol_name="Pragma-git ${VERSION}"
+    local stage_dir="$OUTPUT_DIR/.dmg-stage-${arch}"
+
+    if [ ! -d "$app_path" ]; then
+        echo "Error: Expected app bundle not found: $app_path"
+        return 1
+    fi
+
+    rm -f "$dmg_name"
+    rm -rf "$stage_dir"
+    mkdir -p "$stage_dir"
+    cp -R "$app_path" "$stage_dir/Pragma-git.app"
+
+    echo ""
+    echo "Creating DMG ($arch): $dmg_name"
+    create-dmg \
+        --volname "$vol_name" \
+        --volicon "$REPO_ROOT/images/icon_installer.icns" \
+        --window-pos 200 120 \
+        --window-size 500 560 \
+        --background "$REPO_ROOT/make_binaries/assets-mac/dmg_background.png" \
+        --icon-size 80 \
+        --icon "Pragma-git.app" 125 175 \
+        --hide-extension "Pragma-git.app" \
+        --app-drop-link 375 175 \
+        --add-file "README.txt" "$REPO_ROOT/make_binaries/assets-mac/README.txt" 375 335 \
+        "$dmg_name" \
+        "$stage_dir"
+    local rc=$?
+    rm -rf "$stage_dir"
+    if [ "$rc" -ne 0 ] || [ ! -f "$dmg_name" ]; then
+        echo "Error: create-dmg failed for $arch"
+        return 1
+    fi
+
+    if ! $UNSIGNED; then
+        echo "Signing DMG ($arch)..."
+        codesign --sign "$DEV_ID_CERT" --timestamp --force "$dmg_name" || return 1
+
+        echo "Notarizing DMG ($arch)..."
+        xcrun notarytool submit "$dmg_name" --keychain-profile "$KEY_CHAIN_PROFILE" --wait || return 1
+
+        echo "Stapling notarization ticket ($arch)..."
+        xcrun stapler staple "$dmg_name" || return 1
+    fi
+
+    return 0
+}
+
+if $BUILD_MAC; then
+    echo ""
+    echo "============================"
+    echo "BUILD MACOS (ELECTRON)"
+    echo "============================"
+    MAC_ARCHES=()
+    if [ ${#MAC_ARCH_FLAGS[@]} -gt 0 ]; then
+        "$ELECTRON_BUILDER" --mac "${MAC_ARCH_FLAGS[@]}" "${COMMON_ARGS[@]}"
+        MAC_EXIT=$?
+        for flag in "${MAC_ARCH_FLAGS[@]}"; do
+            [ "$flag" = "--arm64" ] && MAC_ARCHES+=("arm64")
+            [ "$flag" = "--x64" ] && MAC_ARCHES+=("x64")
+        done
+    else
+        "$ELECTRON_BUILDER" --mac --arm64 --x64 "${COMMON_ARGS[@]}"
+        MAC_EXIT=$?
+        MAC_ARCHES=("arm64" "x64")
+    fi
+
+    if [ "$MAC_EXIT" -eq 0 ]; then
+        for arch in "${MAC_ARCHES[@]}"; do
+            if [ "$arch" = "arm64" ]; then
+                package_mac_dmg "arm64" "$OUTPUT_DIR/mac-arm64" || MAC_EXIT=$?
+            else
+                package_mac_dmg "x64" "$OUTPUT_DIR/mac" || MAC_EXIT=$?
+            fi
+        done
+    fi
+    [ "$MAC_EXIT" -ne 0 ] && OVERALL_EXIT=$MAC_EXIT
+fi
+
+if $BUILD_WIN; then
+    echo ""
+    echo "============================"
+    echo "BUILD WINDOWS (ELECTRON)"
+    echo "============================"
+    "$ELECTRON_BUILDER" --win --x64 "${COMMON_ARGS[@]}"
+    WIN_EXIT=$?
+    [ "$WIN_EXIT" -ne 0 ] && OVERALL_EXIT=$WIN_EXIT
+fi
+
+if $BUILD_LINUX; then
+    echo ""
+    echo "============================"
+    echo "BUILD LINUX (ELECTRON)"
+    echo "============================"
+    "$ELECTRON_BUILDER" --linux --x64 "${COMMON_ARGS[@]}"
+    LINUX_EXIT=$?
+    [ "$LINUX_EXIT" -ne 0 ] && OVERALL_EXIT=$LINUX_EXIT
+fi
+
+echo ""
+echo "============================"
+echo "SUMMARY"
+echo "============================"
+$BUILD_MAC   && echo "$(formatReturn $MAC_EXIT)macOS build ($VERSION)"
+$BUILD_WIN   && echo "$(formatReturn $WIN_EXIT)Windows build ($VERSION)"
+$BUILD_LINUX && echo "$(formatReturn $LINUX_EXIT)Linux build ($VERSION)"
+
+if [ -d "$OUTPUT_DIR" ]; then
+    echo ""
+    echo "Output files in $OUTPUT_DIR:"
+    ls -lh "$OUTPUT_DIR"/*.{dmg,exe,deb,rpm} 2>/dev/null || ls -lh "$OUTPUT_DIR"
+fi
+
+exit "$OVERALL_EXIT"

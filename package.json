@@ -47,6 +47,7 @@
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
     "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
     "js-yaml": "^5.5.0",
     "nw-builder": "^4.7.8",
     "ws": "^8.22.1"

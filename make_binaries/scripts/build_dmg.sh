@@ -38,7 +38,7 @@ create-dmg \
   --volname "$VOLUME_NAME" \
   --volicon "../../pragma-git/images/icon_installer.icns" \
   --window-pos 200 120 \
-  --window-size 500 520 \
+  --window-size 500 600 \
   --background "../../pragma-git/make_binaries/assets-mac/dmg_background.png" \
   --icon-size 80 \
   --icon "Pragma-git.app" 125 175 \
