@@ -505,6 +505,9 @@ var isPaused = false; // Stop timer. In console, type :  isPaused = true
 
 // Main functions
 var _debounceState = _debounceState || {};  // State variable for _callback debounce
+// Cache resolved provider icon paths by theme + remote URL across repo menu opens
+const repoProviderIconCache = new Map();
+
 async function _callback( name, event){ 
     
     // Debounce code (prevent double-click)
@@ -2290,9 +2293,6 @@ async function _callback( name, event){
         return recent.slice(0, maxCount).map(item => item.index);
     }
 
-    // Cache resolved provider icon paths by remote URL so opening the repo menu does not repeat async lookups
-    const repoProviderIconCache = new Map();
-
     // title-bar
     async function repoClicked( type){
         
@@ -2365,12 +2365,14 @@ async function _callback( name, event){
                     try {
                         let remoteUrl = state.repos[i].remoteURL;
                         if (remoteUrl && typeof remoteUrl === 'string' && remoteUrl.includes('://')) {
-                            if (repoProviderIconCache.has(remoteUrl)) {
-                                iconPath = repoProviderIconCache.get(remoteUrl);
+                            const iconTheme = (typeof localState !== 'undefined' && localState && localState.dark) ? 'darkmode' : 'lightmode';
+                            const cacheKey = `${iconTheme}:${remoteUrl}`;
+                            if (repoProviderIconCache.has(cacheKey)) {
+                                iconPath = repoProviderIconCache.get(cacheKey);
                             } else {
                                 let provider = await gitProvider( remoteUrl, false); // Run static (second argument = false) to get icon quicker
-                                iconPath = CWD_INIT + pathsep + await provider.getValue('icon', 'darkmode');
-                                repoProviderIconCache.set(remoteUrl, iconPath);
+                                iconPath = CWD_INIT + pathsep + await provider.getValue('icon', iconTheme);
+                                repoProviderIconCache.set(cacheKey, iconPath);
                             }
                         }
                     } catch(err) {
@@ -2403,7 +2405,7 @@ async function _callback( name, event){
                     }
 
                     let isCurrentRepo = (state.repoNumber == i);
-                    let warningSign = (!isRepoValid || remoteHasError) ? ' ! ' : '';
+                    let warningSign = (!isRepoValid || remoteHasError) ? '! ' : '';
                     let reason = !isRepoValid ? localReason : remoteReason;
                     if (isSsh && !isRepoValid) {
                         if (reason === 'no network') {
@@ -2426,7 +2428,7 @@ async function _callback( name, event){
                 }
 
                 // Helper to build a fresh MenuItem instance from cached per-repo metadata
-                async function buildRepoMenuItem(i, groupContext) {
+                async function buildRepoMenuItem(i, groupContext, isRecent = false) {
                     let meta = await getRepoMenuMeta(i);
                     if (!meta) return null;
 
@@ -2438,11 +2440,13 @@ async function _callback( name, event){
 
                     let menuItemConfig = { 
                         label: meta.label, 
-                        type: 'checkbox',
-                        checked: meta.checked,
+                        type: isRecent ? 'normal' : 'checkbox',
                         enabled: meta.enabled,
                         click: () => { _callback('clickedRepoContextualMenu', myEvent); } 
                     };
+                    if (!isRecent) {
+                        menuItemConfig.checked = meta.checked;
+                    }
 
                     menuItemConfig.iconIsTemplate = false; // MacOS (true treats as black and white icons)  
                     menuItemConfig.icon = meta.iconPath;
@@ -2475,7 +2479,7 @@ async function _callback( name, event){
 
                     let addedRecentCount = 0;
                     for (let idx of recentIndices) {
-                        let item = await buildRepoMenuItem(idx);
+                        let item = await buildRepoMenuItem(idx, undefined, true);
                         if (item) {
                             cachedRepoMenu.append(item);
                             addedRecentCount++;
