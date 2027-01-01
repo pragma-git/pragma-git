@@ -25,7 +25,7 @@ const path = require('path');
 const { ipcRenderer } = require('electron');
 const remote = require('@electron/remote');
 
-const APP_ROOT = __dirname;
+const APP_ROOT = path.resolve(__dirname, "..");
 if (!global.CWD_INIT) {
     global.CWD_INIT = APP_ROOT;
 }

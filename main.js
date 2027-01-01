@@ -2,7 +2,7 @@
  * main.js - Shared entrypoint for both NW.js and Electron
  *
  * Detects the active runtime:
- *   - Electron: delegates to ./electron-main.js
+ *   - Electron: delegates to ./electron/electron-main.js
  *   - NW.js:    opens app.html with the window options from package.json
  */
 const isElectron = Boolean(
@@ -10,7 +10,7 @@ const isElectron = Boolean(
 );
 
 if (isElectron) {
-    require('./electron-main.js');
+    require('./electron/electron-main.js');
 } else {
     const pkg = require('./package.json');
     const winOpts = Object.assign({ id: 'main_win' }, pkg.window || {});

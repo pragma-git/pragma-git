@@ -26,7 +26,8 @@ const remoteMain = require('@electron/remote/main');
 remoteMain.initialize();
 
 // Shared globals accessible from all renderers via @electron/remote
-global.CWD_INIT = __dirname;
+const APP_ROOT = path.resolve(__dirname, '..');
+global.CWD_INIT = APP_ROOT;
 global.__pragmaSshPool = null;
 global.__pragmaShared = {
     state: null,
@@ -48,7 +49,7 @@ const windowRegistry = new Map();
  */
 function readPackageWindowConfig() {
     try {
-        const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+        const pkg = JSON.parse(fs.readFileSync(path.join(APP_ROOT, 'package.json'), 'utf8'));
         return pkg.window || {};
     } catch {
         return {};
@@ -75,7 +76,7 @@ function createNwCompatibleWindow(targetUrl, options = {}) {
         resizable: options.resizable !== undefined ? options.resizable : true,
         alwaysOnTop: options.always_on_top || false,
         title: options.title || 'Pragma-git',
-        icon: options.icon ? path.resolve(__dirname, options.icon) : path.resolve(__dirname, 'images/icon.png'),
+        icon: options.icon ? path.resolve(APP_ROOT, options.icon) : path.resolve(APP_ROOT, 'images/icon.png'),
         webPreferences: {
             nodeIntegration: true,
             contextIsolation: false,
@@ -132,7 +133,7 @@ function createNwCompatibleWindow(targetUrl, options = {}) {
         const hashIdx = targetUrl.indexOf('#');
         const filePart = hashIdx >= 0 ? targetUrl.slice(0, hashIdx) : targetUrl;
         const hashPart = hashIdx >= 0 ? targetUrl.slice(hashIdx) : '';
-        resolvedUrl = `file://${path.resolve(__dirname, filePart)}${hashPart}`;
+        resolvedUrl = `file://${path.resolve(APP_ROOT, filePart)}${hashPart}`;
     }
 
     win.loadURL(resolvedUrl);

@@ -196,7 +196,7 @@ KEY_CHAIN_PROFILE="jans-notary-profile"
     
     # Copy everything to temp folder (except .git and optional host-compiled ssh2 cpu-features addon)
     echo 'Copy from pragma-git repo, exclude .git'
-    rsync -a  '/Users/jan/Documents/Projects/Pragma-git/pragma-git/' "${TEMPDIR}" --exclude='.git*' --exclude='node_modules/cpu-features' --exclude='node_modules/ssh2/lib/protocol/crypto/build'
+    rsync -a  '/Users/jan/Documents/Projects/Pragma-git/pragma-git/' "${TEMPDIR}" --exclude='.git*' --exclude='node_modules/cpu-features' --exclude='node_modules/ssh2/lib/protocol/crypto/build' --exclude='electron' --exclude='node_modules/electron' --exclude='node_modules/@electron'
     
     # Build for platforms
     node ./scripts/nwbuild_script.mjs # Build for all platforms and architectures
