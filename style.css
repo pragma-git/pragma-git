@@ -584,6 +584,7 @@ body.dark .top-titlebar-lfs-badge.top-titlebar-lfs-warning {
 }
 
 .top-titlebar-divider {
+  display: none;
   position: absolute;
   left: 0px;
   top: 27px;
@@ -593,6 +594,7 @@ body.dark .top-titlebar-lfs-badge.top-titlebar-lfs-warning {
 }
 
 .bottom-titlebar-divider {
+  display: none;
   position: absolute;
   left: 0px;
   bottom: 27px;
@@ -604,5 +606,21 @@ body.dark .top-titlebar-lfs-badge.top-titlebar-lfs-warning {
 dialog{
     /* width:95%; */
     border-radius: 10px;
+}
+
+body.window-unfocused #top-titlebar,
+body.window-unfocused #bottom-titlebar,
+body.window-unfocused #left-titlebar,
+body.window-unfocused #right-titlebar,
+body.window-unfocused #content {
+  filter: brightness(0.90);
+}
+
+body.light.window-unfocused #top-titlebar,
+body.light.window-unfocused #bottom-titlebar,
+body.light.window-unfocused #left-titlebar,
+body.light.window-unfocused #right-titlebar,
+body.light.window-unfocused #content {
+  filter: brightness(0.96);
 }
 

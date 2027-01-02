@@ -72,8 +72,9 @@
     --message-placeholder: var(--dim-text);
     --history-icon-brightness: 1;     /* keep original */
     --history-image-invert: 20%;
-    --middle-background: #f6f8fa; 
-    --titlebar-background: #ebedf0;
+    --middle-background: var(--body-background); 
+    --titlebar-background: var(--body-background);
+    --titlebar-unfocused-background: var(--body-background);
     --titlebar-text: #24292f;
     --titlebar-hover-text: #57606a;
     --titlebar-divider: #d0d7de;
@@ -91,7 +92,7 @@
     color-scheme: dark;
     /* General */
     --text:  #DDDDDD;                 /* in html and main windows (almost white) */
-    --body-background: #454442;       /* in html windows (dark grey) */
+    --body-background: #1e1e1e;       /* in html windows (Apple-style neutral dark grey) */
     --body-text: var(--text);         /* in html windows and inputs */
     --link-color: #f3da67a6;            /* in html windows */
     --link-pressed-color: #a3a040;
@@ -118,10 +119,10 @@
     --border-color: var(--text);
     --stash-icon-filter: invert( 20% ); 
     --stash-text-background: #666666;
-    --graph-panel-header-background: #363533;
+    --graph-panel-header-background: #181818;
     
     /* Settings */
-    --input-background: #505050;      /* in html windows (slightly less dark grey) */
+    --input-background: #2c2c2e;      /* in html windows (subtle raised neutral grey) */
     --input-placeholder: #999999;     /* placeholder text in html inputs (lighter grey) */
     --green-text: #5ff35f;            /* url works (green) */
     --red-text: #fd2020;              /* url fails (red) */
@@ -129,14 +130,14 @@
     --code-text: #a2a2a2;             /* (light grey) */
     --tab-selected: #d6b51d;
     --tab-deselected: #DDDDDD;
-    --blockTextHighlight-background: #5E5D5B;
+    --blockTextHighlight-background: #2e2e30;
     --blockTextHighlight-text: var(--text);
-    --blockTextHighlight-border: #807E7B;
-    --blockTextHighlight-hover: #6E6D6A;
-    --blockTextHighlight-hover-border: #A09E9B;
+    --blockTextHighlight-border: #48484a;
+    --blockTextHighlight-hover: #3a3a3c;
+    --blockTextHighlight-hover-border: #636366;
     
     /* Notes */
-    --code-background: #505050;
+    --code-background: #2c2c2e;
     --notes-code-text: #d6b51d;
     --notes-popup-text: #555555;
     --notes-checkbox-filter: invert() brightness(0.75);
@@ -160,11 +161,12 @@
     --message-placeholder: var(--dim-text);        /* message field: non-editable texts */
     --history-icon-brightness: 10;                 /* make white */
     --history-image-invert: 100%;
-    --middle-background: #404040;
-    --titlebar-background: #7a7c7c;
+    --middle-background: var(--body-background);
+    --titlebar-background: var(--body-background);
+    --titlebar-unfocused-background: var(--body-background);
     --titlebar-text: #ffffff;
     --titlebar-hover-text: #aaaaaa;
-    --titlebar-divider: #2a2c2c;
+    --titlebar-divider: #38383a;
     --titlebar-icon-filter: none;
     --titlebar-icon-hover-filter: none;
     --message-border: none;
@@ -173,6 +175,99 @@
     
     /* Tables */
     --hoverBackGroundColor: lch( from var(--body-background) calc(l +  15 ) c h);   /* Workaround because backdrop-filter fails in jsonViewer.html */
+}
+
+/* Dark color scheme presets (combined with .dark) */
+.dark.scheme-pragma-dark {
+    --body-background: #454442;
+    --graph-panel-header-background: #363533;
+    --input-background: #505050;
+    --code-background: #505050;
+    --blockTextHighlight-background: #5E5D5B;
+    --blockTextHighlight-border: #807E7B;
+    --blockTextHighlight-hover: #6E6D6A;
+    --blockTextHighlight-hover-border: #A09E9B;
+    --middle-background: var(--body-background);
+    --titlebar-background: var(--body-background);
+    --titlebar-unfocused-background: var(--body-background);
+    --titlebar-divider: #2a2c2c;
+}
+
+.dark.scheme-slate {
+    --body-background: #2a2a2c;
+    --graph-panel-header-background: #222224;
+    --input-background: #363638;
+    --code-background: #363638;
+    --blockTextHighlight-background: #3a3a3d;
+    --blockTextHighlight-border: #555558;
+    --blockTextHighlight-hover: #46464a;
+    --blockTextHighlight-hover-border: #6e6e73;
+    --middle-background: var(--body-background);
+    --titlebar-background: var(--body-background);
+    --titlebar-unfocused-background: var(--body-background);
+    --titlebar-divider: #3f3f42;
+}
+
+.dark.scheme-apple {
+    --body-background: #1e1e1e;
+    --graph-panel-header-background: #262626;
+    --input-background: #333335;
+    --code-background: #333335;
+    --blockTextHighlight-background: #363638;
+    --blockTextHighlight-border: #4e4e51;
+    --blockTextHighlight-hover: #424245;
+    --blockTextHighlight-hover-border: #66666a;
+    --middle-background: var(--body-background);
+    --titlebar-background: var(--body-background);
+    --titlebar-unfocused-background: var(--body-background);
+    --titlebar-divider: #3c3c3e;
+}
+
+/* Light color scheme presets (combined with .light) */
+.light.scheme-pragma-light {
+    --body-background: #F5F5F5;
+    --input-background: #EEEEEE;
+    --code-background: #DDDDDD;
+    --graph-panel-header-background: #E2E2E2;
+    --blockTextHighlight-background: #DCDCDC;
+    --blockTextHighlight-border: #888888;
+    --blockTextHighlight-hover: #CBCBCB;
+    --blockTextHighlight-hover-border: #666666;
+    --middle-background: var(--body-background);
+    --titlebar-background: var(--body-background);
+    --titlebar-unfocused-background: var(--body-background);
+}
+
+.light.scheme-paper {
+    --body-background: #F6F3EC;
+    --input-background: #ECE7DC;
+    --code-background: #E5DFD2;
+    --graph-panel-header-background: #E8E2D5;
+    --blockTextHighlight-background: #E2DCD0;
+    --blockTextHighlight-border: #A8A090;
+    --blockTextHighlight-hover: #D6CFC1;
+    --blockTextHighlight-hover-border: #8A8273;
+    --message-background: #FDFBF7;
+    --message-border: #D5CEBF;
+    --middle-background: var(--body-background);
+    --titlebar-background: var(--body-background);
+    --titlebar-unfocused-background: var(--body-background);
+}
+
+.light.scheme-apple-light {
+    --body-background: #FFFFFF;
+    --input-background: #F2F2F7;
+    --code-background: #F2F2F7;
+    --graph-panel-header-background: #F5F5F7;
+    --blockTextHighlight-background: #E5E5EA;
+    --blockTextHighlight-border: #C7C7CC;
+    --blockTextHighlight-hover: #D1D1D6;
+    --blockTextHighlight-hover-border: #AEAEB2;
+    --message-background: #FFFFFF;
+    --message-border: #D1D1D6;
+    --middle-background: var(--body-background);
+    --titlebar-background: var(--body-background);
+    --titlebar-unfocused-background: var(--body-background);
 }   
 
 /* Highlight block for text elements (e.g. active filters or badge indicators) */
@@ -223,7 +318,6 @@
         border: 1px solid var(--input-border);
         border-radius: 4px;
         background-color: var(--input-background);
-        scrollbar-width: thin;
     }
     input{
         font-family: inherit;

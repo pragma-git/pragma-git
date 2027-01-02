@@ -701,7 +701,9 @@
     <script>                <!-- Dark mode on/off , zoom--> 
         if (localState.dark){
             document.body.classList.remove('light');
-            document.body.classList.add('dark');
+            document.body.classList.add('dark', 'scheme-' + ((global.state && global.state.darkScheme) || 'pragma-dark'));
+        } else {
+            document.body.classList.add('scheme-' + ((global.state && global.state.lightScheme) || 'pragma-light'));
         }
         window.document.body.style.zoom = global.state.zoom;
     </script>
@@ -772,9 +774,19 @@
                     <input type="radio" id="system" name="darkmode" value="system" onclick="_callback('visualModeChanged',this)">
                     <label for="system">System setting</label><br>
                     <input type="radio" id="light" name="darkmode" value="light" onclick="_callback('visualModeChanged',this)">
-                    <label for="light">Light mode</label><br>
+                    <label for="light">Light mode</label>
+                    <select id="lightScheme" style="margin-left: 8px;" onchange="_callback('lightSchemeChanged',this)">
+                        <option value="pragma-light">Pragma Light (original)</option>
+                        <option value="paper">Warm Paper</option>
+                        <option value="apple-light">Apple Light</option>
+                    </select><br>
                     <input type="radio" id="dark" name="darkmode" value="dark" onclick="_callback('visualModeChanged',this)">
-                    <label for="dark">Dark mode</label><br><br> 
+                    <label for="dark">Dark mode</label>
+                    <select id="darkScheme" style="margin-left: 8px;" onchange="_callback('darkSchemeChanged',this)">
+                        <option value="pragma-dark">Pragma Dark (original)</option>
+                        <option value="slate">Slate (neutral charcoal)</option>
+                        <option value="apple">Apple Dark (deep neutral)</option>
+                    </select><br><br> 
                        
                     
                     Window behavior : <br>   

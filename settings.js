@@ -99,6 +99,22 @@ async function _callback( name, event){
             opener.saveSettings();
             
             break;
+        }
+        case 'lightSchemeChanged': {
+            global.state.lightScheme = event.value;
+            opener.state.lightScheme = event.value;
+            opener.pragmaLog('   settings lightScheme = ' + event.value);
+            opener.updateWithNewSettings();
+            opener.saveSettings();
+            break;
+        }
+        case 'darkSchemeChanged': {
+            global.state.darkScheme = event.value;
+            opener.state.darkScheme = event.value;
+            opener.pragmaLog('   settings darkScheme = ' + event.value);
+            opener.updateWithNewSettings();
+            opener.saveSettings();
+            break;
         } 
         case 'zoomMainChanged': {
             let val = parseFloat(event.value);
@@ -2231,6 +2247,14 @@ async function drawSoftwareTab(document){
     
     // Set values according to state variable
     document.getElementById(state.darkmode).checked = true;
+    const lightSchemeEl = document.getElementById('lightScheme');
+    if (lightSchemeEl) {
+        lightSchemeEl.value = state.lightScheme || 'pragma-light';
+    }
+    const darkSchemeEl = document.getElementById('darkScheme');
+    if (darkSchemeEl) {
+        darkSchemeEl.value = state.darkScheme || 'pragma-dark';
+    }
     
     document.getElementById('alwaysOnTop').checked = state.alwaysOnTop;
     document.getElementById('onAllWorkspaces').checked = state.onAllWorkspaces;

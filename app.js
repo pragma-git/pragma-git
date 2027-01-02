@@ -10046,18 +10046,42 @@ function updateImageUrl(image_id, new_image_url) {
   if (image)
     image.src = new_image_url;
 }
+function applyThemeClasses(targetBody, isDark, darkScheme, lightScheme) {
+  if (!targetBody || !targetBody.classList) return;
+  const dScheme = darkScheme || 'pragma-dark';
+  const lScheme = lightScheme || 'pragma-light';
+  targetBody.classList.remove(
+    'light', 'dark',
+    'scheme-pragma-dark', 'scheme-slate', 'scheme-apple',
+    'scheme-pragma-light', 'scheme-paper', 'scheme-apple-light'
+  );
+  if (isDark) {
+    targetBody.classList.add('dark', 'scheme-' + dScheme);
+  } else {
+    targetBody.classList.add('light', 'scheme-' + lScheme);
+  }
+}
 function focusTitlebars(focus) {
   if (focus === undefined) {
     focus = (typeof document !== 'undefined' && document.hasFocus && document.hasFocus());
   }
   let isDark = (document.body && document.body.classList.contains('dark')) || (typeof localState !== 'undefined' && localState.dark);
-  let bg_color;
-  if (isDark) {
-    bg_color = focus ? "#404040" : "#303030";
-  } else {
-    bg_color = focus ? "#ebedf0" : "#e0e2e6";
+  let bg_color = '';
+  if (typeof document !== 'undefined' && document.body && typeof getComputedStyle === 'function') {
+    const varName = focus ? '--titlebar-background' : '--titlebar-unfocused-background';
+    bg_color = getComputedStyle(document.body).getPropertyValue(varName).trim();
+  }
+  if (!bg_color) {
+    if (isDark) {
+      bg_color = focus ? "#404040" : "#303030";
+    } else {
+      bg_color = focus ? "#ebedf0" : "#e0e2e6";
+    }
   }
     
+  if (typeof document !== 'undefined' && document.body && document.body.classList) {
+    document.body.classList.toggle('window-unfocused', !focus);
+  }
   var titlebar = document.getElementById("top-titlebar");
   if (titlebar)
     titlebar.style.backgroundColor = bg_color;
@@ -10817,14 +10841,10 @@ function updateWithNewSettings(){                   // Call from window that mod
     }
 
     // Apply immediately to current main window synchronously
+    const activeDarkScheme = state.darkScheme || 'pragma-dark';
+    const activeLightScheme = state.lightScheme || 'pragma-light';
     if (typeof document !== 'undefined' && document.body) {
-        document.body.classList.remove('light');
-        document.body.classList.remove('dark');
-        if (localState.dark) {
-            document.body.classList.add('dark');
-        } else {
-            document.body.classList.add('light');
-        }
+        applyThemeClasses(document.body, localState.dark, activeDarkScheme, activeLightScheme);
         if (typeof focusTitlebars === 'function') {
             focusTitlebars();
         }
@@ -10844,28 +10864,12 @@ function updateWithNewSettings(){                   // Call from window that mod
                     
                 // Dark / light mode
                 
-                    win_handle.window.document.body.classList.remove('light');
-                    win_handle.window.document.body.classList.remove('dark');
+                    applyThemeClasses(win_handle.window.document.body, localState.dark, activeDarkScheme, activeLightScheme);
                     
                     // windows iframe
                     let iframe_handle = win_handle.window.document.getElementById('iframe');
                     if ( iframe_handle != null ){ 
-                       iframe_handle.contentWindow.document.body.classList.remove('light');
-                       iframe_handle.contentWindow.document.body.classList.remove('dark');
-                    }  
-                    
-                    if (localState.dark){
-                        win_handle.window.document.body.classList.add('dark');
-                        
-                        if ( iframe_handle != null ){ 
-                            iframe_handle.contentWindow.document.body.classList.add('dark');
-                        }
-                    }else{
-                        win_handle.window.document.body.classList.add('light');
-                        
-                        if ( iframe_handle != null ){ 
-                           iframe_handle.contentWindow.document.body.classList.add('light');
-                        }                
+                       applyThemeClasses(iframe_handle.contentWindow.document.body, localState.dark, activeDarkScheme, activeLightScheme);
                     }
 
                     // Refresh titlebar colors immediately when theme changes
