@@ -249,7 +249,7 @@ async function main() {
     // Test 4: Re-opening SSH File Browser re-syncs with still-open pragma-merge window, and closing pragma-merge removes it
     browserSandbox.forceClosing = false;
     browserWinClosed = false;
-    browserSandbox.syncExistingBuiltInEditorWindows();
+    await browserSandbox.syncExistingBuiltInEditorWindows();
     assert(browserSandbox.openFilesMap.has('src/main.js') && browserSandbox.hasOpenWatchedFiles() === false,
         'syncExistingBuiltInEditorWindows() restores open badge/entry when SSH File Browser re-opens while pragma-merge is still open');
 
