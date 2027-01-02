@@ -38,7 +38,21 @@
     /* modify toast-ui  general */     
 
         #editor{
-            margin-top: -2px  /* I get scrollbars in window otherwise, because a build-in 1px border around editor. */
+            height: 100%;
+            box-sizing: border-box;
+            margin-top: 0;
+        }
+
+        /* Remove Toast UI outer border and align font with the rest of the app */
+        .toastui-editor-defaultUI {
+            border: none;
+            border-radius: 0;
+            font-family: var(--font-family);
+            background-color: var(--body-background);
+        }
+
+        .toastui-editor-main .toastui-editor-md-splitter {
+            background-color: var(--titlebar-divider);
         }  
         
         
@@ -106,32 +120,44 @@
  
        
     
-    /* ToastUI Smaller icons and toolbar height */ 
-    
-        :root {
-            --toolbarColor: #DDDDDD;
-            --buttonBorderColor : #AAAAAA;
-        }
-    
+    /* ToastUI Smaller icons and toolbar height (themed to match other windows) */ 
+
         .toastui-editor-toolbar-icons{
             transform:scale(0.8); 
             transform-origin: top left;
-            background-color: var(--toolbarColor)!important;
-        } 
+            background-color: transparent !important;
+            border: none;
+        }
+
+        .dark .toastui-editor-toolbar-icons,
+        .dark .my-img {
+            filter: invert( var(--image-invert) );
+        }
         
         .toastui-editor-defaultUI-toolbar, .toastui-editor-toolbar{
             zoom: 1;
             height:38px;
-            background-color: var(--toolbarColor);
+            background-color: var(--graph-panel-header-background);
+            border-bottom: 1px solid var(--titlebar-divider);
+            border-radius: 0;
+        }
+
+        .toastui-editor-toolbar-divider {
+            background-color: var(--titlebar-divider);
+            margin: 10px 12px;
         }
          
         .toastui-editor-defaultUI-toolbar button{
             transform:scale(0.8);
-            border: none;
+            border: none !important;
+            background-color: transparent !important;
+            border-radius: 4px;
+            padding: 0;
         }
         
         .toastui-editor-defaultUI-toolbar button:not(:disabled):hover {
-            border-color: var(--buttonBorderColor)!important;
+            background-color: var(--button-hover-bg) !important;
+            border-color: transparent !important;
         }
         
         
@@ -144,9 +170,9 @@
         }
         
         .my-icon{
-            background-color: var(--toolbarColor)!important;
+            background-color: transparent !important;
             transform:scale(0.8);
-            border-radius: 3px;
+            border-radius: 4px;
         }
         
    
@@ -323,15 +349,38 @@
         }
         
     /* tab for markdown / wysiwyg */  
-        .tab-item.active {
-            border: 1.5px solid;
-            height: max-content;
-            margin-left: 2px;
+        .toastui-editor-mode-switch{
+            background-color: var(--graph-panel-header-background);
+            border-top: 1px solid var(--titlebar-divider);
+            border-radius: 0;
+            padding-right: 20px;
+        }
+
+        .toastui-editor-mode-switch .tab-item {
+            background-color: transparent;
+            color: var(--dim-text);
+            border: 1px solid transparent;
+            border-top: none;
+            border-radius: 0 0 4px 4px;
+            margin-top: 0;
             margin-right: 2px;
         }
-        
-        .toastui-editor-mode-switch{
-            padding-right: 20px;
+
+        .toastui-editor-mode-switch .tab-item:hover {
+            color: var(--body-text);
+            background-color: var(--button-hover-bg);
+        }
+
+        .toastui-editor-mode-switch .tab-item.active {
+            background-color: var(--input-background);
+            color: var(--body-text);
+            border: 1px solid var(--card-border);
+            border-top: 1px solid var(--input-background);
+            height: 24px;
+            margin-top: -1px;
+            margin-left: 2px;
+            margin-right: 2px;
+            font-weight: 600;
         }
  
  </style>

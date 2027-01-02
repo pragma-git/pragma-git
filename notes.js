@@ -134,8 +134,6 @@ async function injectIntoNotesJs(document) {
 
     if (global.localState.dark){
         const darkSchemeClass = 'scheme-' + ((global.state && global.state.darkScheme) || 'pragma-dark');
-        document.getElementById('editor').classList.add('dark', darkSchemeClass);
-        
         document.body.classList.add('dark', darkSchemeClass);
         document.body.classList.remove('light');
     } else {

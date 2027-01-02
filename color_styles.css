@@ -185,7 +185,7 @@
 /* Dark color scheme presets (combined with .dark) */
 .dark.scheme-pragma-dark {
     --body-background: #454442;
-    --graph-panel-header-background: #363533;
+    --graph-panel-header-background: #4e4d4b;
     --input-background: #505050;
     --code-background: #505050;
     --blockTextHighlight-background: #5E5D5B;
@@ -200,7 +200,7 @@
 
 .dark.scheme-slate {
     --body-background: #2a2a2c;
-    --graph-panel-header-background: #222224;
+    --graph-panel-header-background: #323234;
     --input-background: #363638;
     --code-background: #363638;
     --blockTextHighlight-background: #3a3a3d;
