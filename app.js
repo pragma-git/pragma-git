@@ -505,6 +505,7 @@ var isPaused = false; // Stop timer. In console, type :  isPaused = true
 
 // Main functions
 var _debounceState = _debounceState || {};  // State variable for _callback debounce
+var about_search_win; // Singleton reference for about_search.html
 // Cache resolved provider icon paths by theme + remote URL across repo menu opens
 const repoProviderIconCache = new Map();
 
@@ -513,7 +514,7 @@ async function _callback( name, event){
     // Debounce code (prevent double-click)
     const delay = 500;   // Customize your debounce delay here
     
-    const debounceableCallbacks = ['clicked-graph', 'clicked-settings'];  // Add trouble some callbacks here!
+    const debounceableCallbacks = ['clicked-graph', 'clicked-settings', 'clicked-notes', 'help', 'help-on-find', 'clicked-status-text', 'clicked-about'];  // Add trouble some callbacks here!
     const key = name; // Use first argument as debounce key
     
     // Only consider the list in "debounceableCallbacks"
@@ -831,14 +832,8 @@ async function _callback( name, event){
 
         gui.Window.open('notes.html',
             windowOptions,  
-            win=>win.on('loaded', async () => {
-          
+            win => {
                 notesOpenWindows.set(filePath, win);
-                notes_win = win;
-                localState.notesWindow.open = true;
-                updateWindowMenu(title, 'notes_win');
-                showWindow(win); // state.onAllWorkspaces=true opens in 1:st workspace. Workaround: creating window hidden (and then show)
-
                 win.on('close', function() {
                     notesOpenWindows.delete(filePath);
                     if (notes_win === win) {
@@ -849,7 +844,14 @@ async function _callback( name, event){
                     fixNwjsBug7973(win);
                     updateWindowMenu();
                 });
-            })
+
+                win.on('loaded', async () => {
+                    notes_win = win;
+                    localState.notesWindow.open = true;
+                    updateWindowMenu(title, 'notes_win');
+                    showWindow(win); // state.onAllWorkspaces=true opens in 1:st workspace. Workaround: creating window hidden (and then show)
+                });
+            }
         );
         break;
       }
@@ -1141,6 +1143,14 @@ async function _callback( name, event){
         break;
       }
       case 'help-on-find' :{
+        if (about_search_win) {
+            try {
+                about_search_win.focus();
+                break;
+            } catch (err) {
+                about_search_win = undefined;
+            }
+        }
         gui.Window.open('about_search.html#/new_page', 
             {   id: 'aboutSearchWindowId',
                 position: 'center',
@@ -1148,11 +1158,16 @@ async function _callback( name, event){
                 width: 600,
                 height: 600
             },  
-            win=>win.on('loaded', () => {
-                
-                showWindow(win); // state.onAllWorkspaces=true opens in 1:st workspace. Workaround: creating window hidden (and then show)
-                
-            }) );   
+            win => {
+                about_search_win = win;
+                win.on('close', function() {
+                    about_search_win = undefined;
+                    fixNwjsBug7973(win);
+                });
+                win.on('loaded', () => {
+                    showWindow(win); // state.onAllWorkspaces=true opens in 1:st workspace. Workaround: creating window hidden (and then show)
+                });
+            } );   
         break;
       }
 
