@@ -15,7 +15,7 @@ body {
   background-color: var(--main-background);
   border-color: var(--main-background);
   color: var(--text);
-  font-family: Arial;
+  font-family: var(--font-family);
 }
 
 
@@ -249,7 +249,7 @@ div#inner-content {
   width: auto;
   margin-top: 6px;
   margin-bottom: 6px;
-  font-family: Arial;
+  font-family: var(--font-family);
   font-size: 11pt;
   color: var(--titlebar-text);
   -webkit-app-region: no-drag;
@@ -305,7 +305,7 @@ div#inner-content {
   width: 80%;
   margin-top: 6px;
   margin-bottom: 6px;
-  font-family: Arial;
+  font-family: var(--font-family);
   font-size: 11pt;
   color: var(--titlebar-text);
   text-align: left
@@ -325,7 +325,7 @@ div#inner-content {
 .bottom-titlebar-status-text{
   position: relative;
   display:inline-block;
-  font-family: Arial;
+  font-family: var(--font-family);
   font-size: 11pt;
   color: var(--titlebar-text);
   -webkit-app-region: no-drag;

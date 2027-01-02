@@ -1,18 +1,32 @@
 /* CSS style for all windows except main window */
         
+:root {
+    --font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+}
+
 .light {  
+    color-scheme: light;
     /* General */
     --text:  #222222;
-    --body-background: #FFFFFF;       /* in html windows  */
     --body-background: #F5F5F5;       /* in html windows  */
     --link-color: blue;            /* in html windows */
     --link-pressed-color: red;
     --body-text: var(--text);
     --input-background: #EEEEEE;
+    --input-border: rgba(0, 0, 0, 0.18);
     --input-placeholder: #777777;
     --image-invert: 35%;              /* soften black icons to dark charcoal */
     --image-hover-filter: brightness(0); /* deepen to black on hover in light mode */
     --header-color: #2F5496;        /* header */
+    --accent: #2F5496;
+    --accent-hover: #24437A;
+    --accent-text: #FFFFFF;
+    --button-bg: rgba(128, 128, 128, 0.14);
+    --button-border: rgba(0, 0, 0, 0.18);
+    --button-hover-bg: rgba(128, 128, 128, 0.24);
+    --card-bg: rgba(128, 128, 128, 0.08);
+    --card-border: rgba(0, 0, 0, 0.14);
+    --focus-ring: color-mix(in srgb, var(--accent) 40%, transparent);
     --warn-color: #d6b51d;          /* for instance border of dialogs */
     --err-color: #C0401A;           /* for instance border of dialogs */
     
@@ -74,6 +88,7 @@
 }
  
 .dark {
+    color-scheme: dark;
     /* General */
     --text:  #DDDDDD;                 /* in html and main windows (almost white) */
     --body-background: #454442;       /* in html windows (dark grey) */
@@ -83,6 +98,16 @@
     --image-invert: 80%;               /* invert black-transparent images to white */
     --image-hover-filter: none;
     --header-color: #d6b51d;
+    --accent: #d6b51d;
+    --accent-hover: #e2c53f;
+    --accent-text: #1e1e1e;
+    --button-bg: rgba(255, 255, 255, 0.10);
+    --button-border: rgba(255, 255, 255, 0.22);
+    --button-hover-bg: rgba(255, 255, 255, 0.18);
+    --card-bg: rgba(255, 255, 255, 0.05);
+    --card-border: rgba(255, 255, 255, 0.14);
+    --input-border: rgba(255, 255, 255, 0.20);
+    --focus-ring: color-mix(in srgb, var(--accent) 45%, transparent);
     --warn-color: #d6b51d;          /* for instance border of dialogs */
     --err-color: #C0401A;           /* for instance border of dialogs */
     
@@ -174,29 +199,44 @@
 /*                */
 
 
-    /* Focus (grey rectangle when element in focus) */
+    /* Focus ring using shared accent color */
     textarea:focus, 
-    input[type=text]:focus 
+    input[type=text]:focus,
+    input[type=password]:focus,
+    input[type=search]:focus
     {
-        outline: 0; /* Removes the default blue ring */
-        
-        /* Now, let's create our own focus style */
-        border-radius: 3px;
-        box-shadow: 0 0 0 2px grey;
+        outline: 0;
+        border-radius: 4px;
+        box-shadow: 0 0 0 2.5px var(--focus-ring);
+    }
+
+    button:focus-visible {
+        outline: 0;
+        box-shadow: 0 0 0 2.5px var(--focus-ring);
     }
             
     textarea{
         width: 100%;
         line-height: 1;
+        font-family: inherit;
         color: var(--body-text);
-        border-width: thin;
+        border: 1px solid var(--input-border);
+        border-radius: 4px;
         background-color: var(--input-background);
+        scrollbar-width: thin;
     }
     input{
+        font-family: inherit;
         color: var(--body-text);
         border-width: thin;
         background-color: var(--input-background);
-        app-region: no-drag
+        app-region: no-drag;
+    }
+    input[type=text],
+    input[type=password],
+    input[type=search] {
+        border: 1px solid var(--input-border);
+        border-radius: 4px;
     }
     
     .readonly{
@@ -210,8 +250,8 @@
 /*                */
 
         body, .normal-text{
-            font-family: Arial;
-            font-size: 14px;
+            font-family: var(--font-family);
+            font-size: 13.5px;
             font-weight: 400;
             background-color: var(--body-background);
             color: var(--body-text);
@@ -354,13 +394,48 @@
         button{
             app-region: no-drag;
         }
-        
-        button:not(:disabled):hover{
-            filter: brightness(92%);
+
+        button:not(.tab-button):not(.tab-button-small):not(.top-titlebar-ci-badge):not(.top-titlebar-lfs-badge){
+            appearance: none;
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: var(--body-text);
+            background-color: var(--button-bg);
+            border: 1px solid var(--button-border);
+            border-radius: 6px;
+            padding: 5px 12px;
+            cursor: default;
+            transition: background-color 0.12s ease, border-color 0.12s ease, filter 0.12s ease;
         }
-    
-        button:not(:disabled):active{
-            filter: brightness(75%);
+
+        button:not(.tab-button):not(.tab-button-small):not(.top-titlebar-ci-badge):not(.top-titlebar-lfs-badge):not(:disabled):hover{
+            background-color: var(--button-hover-bg);
+        }
+
+        button:not(.tab-button):not(.tab-button-small):not(.top-titlebar-ci-badge):not(.top-titlebar-lfs-badge):not(:disabled):active{
+            filter: brightness(90%);
+        }
+
+        button.primary{
+            background-color: var(--accent);
+            border-color: var(--accent);
+            color: var(--accent-text);
+        }
+
+        button.primary:not(:disabled):hover{
+            background-color: var(--accent-hover);
+            border-color: var(--accent-hover);
+        }
+
+        button:disabled{
+            opacity: 0.5;
+        }
+
+        .card{
+            background-color: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
         }
         
         tr:hover {

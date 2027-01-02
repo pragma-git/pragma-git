@@ -17,7 +17,7 @@
   top: 0;
   left: 0;
   right: 0;
-  bottom: -1;
+  bottom: -1px;
   background-color: #ccc;
   -webkit-transition: .2s;
   transition: .2s;

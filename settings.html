@@ -20,10 +20,7 @@
             table-layout: fixed;
             width: 100%;
         }
-        
 
-            background-color: #444;
-     
         th{
             background-color: #444;
             color: #fff;
@@ -262,19 +259,36 @@
             .remoteURL textarea {
                 box-sizing: border-box;
                 width: 100%;
-                height: 24px;
-                min-height: 24px;
+                height: 31px;
+                min-height: 26px;
+                line-height: 18px;
                 resize: vertical;
+                overflow: auto;
+                scrollbar-width: none;
                 vertical-align: middle;
                 font-family: inherit;
                 font-size: 10pt;
                 padding: 3px 6px;
             }
+            .remoteURL textarea::-webkit-resizer {
+                background: linear-gradient(
+                    135deg,
+                    transparent 50%,
+                    rgba(128, 128, 128, 0.45) 50%,
+                    rgba(128, 128, 128, 0.45) 58%,
+                    transparent 58%,
+                    transparent 72%,
+                    rgba(128, 128, 128, 0.45) 72%,
+                    rgba(128, 128, 128, 0.45) 80%,
+                    transparent 80%
+                );
+            }
 
             /* Repo Group column */
             .repoGroupCol {
-                width: 17%;
+                width: 135px;
                 min-width: 105px;
+                max-width: 150px;
                 vertical-align: middle;
             }
             .groupHeaderWrapper {

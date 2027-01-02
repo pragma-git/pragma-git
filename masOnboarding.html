@@ -11,24 +11,21 @@
         body {
             margin: 0;
             padding: 18px 20px 16px;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            font-family: var(--font-family);
             font-size: 13px;
             line-height: 1.45;
-            background: var(--window-background, #f5f5f7);
-            color: var(--text-color, #1d1d1f);
+            background: var(--body-background);
+            color: var(--body-text);
             display: flex;
             flex-direction: column;
             min-height: 100vh;
             user-select: none;
         }
-        body.dark {
-            background: #1e1e1e;
-            color: #e6e6e6;
-        }
         h1 {
             margin: 0 0 6px;
             font-size: 17px;
             font-weight: 600;
+            color: var(--body-text);
         }
         .subtitle {
             margin: 0 0 14px;
@@ -36,20 +33,17 @@
             opacity: 0.85;
         }
         .card {
-            background: rgba(128, 128, 128, 0.08);
-            border: 1px solid rgba(128, 128, 128, 0.25);
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
             border-radius: 8px;
             padding: 12px 14px;
             margin-bottom: 12px;
-        }
-        body.dark .card {
-            background: rgba(255, 255, 255, 0.05);
-            border-color: rgba(255, 255, 255, 0.14);
         }
         .card h2 {
             margin: 0 0 6px;
             font-size: 13.5px;
             font-weight: 600;
+            color: var(--body-text);
         }
         .card p {
             margin: 0 0 10px;
@@ -87,28 +81,6 @@
             opacity: 0.65;
             font-style: italic;
             margin-top: 6px;
-        }
-        button {
-            appearance: none;
-            border: 1px solid rgba(128, 128, 128, 0.35);
-            background: rgba(128, 128, 128, 0.14);
-            color: inherit;
-            border-radius: 6px;
-            padding: 6px 12px;
-            font-size: 12.5px;
-            font-weight: 500;
-            cursor: pointer;
-        }
-        button:hover {
-            background: rgba(128, 128, 128, 0.24);
-        }
-        button.primary {
-            background: #0a66c2;
-            border-color: #0a66c2;
-            color: #ffffff;
-        }
-        button.primary:hover {
-            background: #0855a1;
         }
         button.small {
             padding: 3px 8px;

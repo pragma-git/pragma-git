@@ -52,7 +52,7 @@ table#outer_table {
     width: -webkit-fill-available;
     background-color: var(--body-background);
     z-index: 30;
-    padding: 20;
+    padding: 20px;
     padding-bottom: 0px;
 }
 
@@ -116,8 +116,9 @@ table#outer_table {
 }
 
 
-button:hover {
-    background-color: #d5e3ff;
+.tab-button:not(.active):hover,
+.tab-button-small:not(.active):hover {
+    background-color: var(--button-hover-bg);
 }
 
 
@@ -132,7 +133,7 @@ button:hover {
 }
 
 .tool-content{
-    margin-top: 12;
+    margin-top: 12px;
     display: block;
 }
 
