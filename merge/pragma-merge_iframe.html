@@ -356,9 +356,9 @@
         .CodeMirror-merge-r-chunk,
         .CodeMirror-merge-l-chunk
         {
-            background-color: antiquewhite;
-            fill: antiquewhite;
-            stroke: antiquewhite;
+            background-color: rgba(128, 128, 128, 0.25);
+            fill: rgba(128, 128, 128, 0.25);
+            stroke: rgba(128, 128, 128, 0.25);
         }  
         
         
@@ -377,7 +377,50 @@
             background: var(--merge-connect);
             fill: var(--merge-connect);
             stroke: var(--merge-connect);
-        }    
+        }
+
+        /* Dark-mode chunk borders (replace harsh #ee8 / #88e from merge.css) */
+        .dark .CodeMirror-merge-r-chunk-start,
+        .dark .CodeMirror-merge-l-chunk-start {
+            border-top: 1px solid rgba(255, 255, 255, 0.22);
+        }
+        .dark .CodeMirror-merge-r-chunk-end,
+        .dark .CodeMirror-merge-l-chunk-end {
+            border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+        }
+
+        /* Dark-mode syntax colors for CodeMirror's built-in "default" theme
+           (distinct neutral-cool palette on top of the active --merge-body-background) */
+        .dark .cm-s-default .cm-header { color: #9cdcfe; }
+        .dark .cm-s-default .cm-quote { color: #6a9955; }
+        .dark .cm-s-default .cm-keyword { color: #c586c0; font-weight: 500; }
+        .dark .cm-s-default .cm-atom { color: #569cd6; }
+        .dark .cm-s-default .cm-number { color: #b5cea8; }
+        .dark .cm-s-default .cm-def { color: #dcdcaa; }
+        .dark .cm-s-default .cm-variable { color: #9cdcfe; }
+        .dark .cm-s-default .cm-variable-2 { color: #9cdcfe; }
+        .dark .cm-s-default .cm-variable-3,
+        .dark .cm-s-default .cm-type { color: #4ec9b0; }
+        .dark .cm-s-default .cm-property,
+        .dark .cm-s-default .cm-attribute { color: #9cdcfe; }
+        .dark .cm-s-default .cm-operator { color: #d4d4d4; }
+        .dark .cm-s-default .cm-comment { color: #7ca668; }
+        .dark .cm-s-default .cm-string { color: #ce9178; }
+        .dark .cm-s-default .cm-string-2 { color: #d16969; }
+        .dark .cm-s-default .cm-meta { color: #d4d4d4; }
+        .dark .cm-s-default .cm-qualifier { color: #4ec9b0; }
+        .dark .cm-s-default .cm-builtin { color: #4ec9b0; }
+        .dark .cm-s-default .cm-bracket { color: #d4d4d4; }
+        .dark .cm-s-default .cm-tag { color: #569cd6; }
+        .dark .cm-s-default .cm-hr { color: #808080; }
+        .dark .cm-s-default .cm-link { color: #569cd6; }
+        .dark .cm-s-default .cm-error { color: #f48771; }
+        .dark .cm-s-default .cm-negative { color: #f48771; }
+        .dark .cm-s-default .cm-positive { color: #89d185; }
+        .dark .cm-s-default .CodeMirror-cursor { border-left-color: #d4d4d4; }
+        .dark .cm-s-default span.CodeMirror-matchingbracket { color: #89d185; }
+        .dark .cm-s-default span.CodeMirror-nonmatchingbracket { color: #f48771; }
+        .dark .cm-s-default .CodeMirror-activeline-background { background: rgba(255, 255, 255, 0.06); }    
         
 
 

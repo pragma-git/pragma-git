@@ -457,7 +457,7 @@ function themeSelected( themeName){
     global.state.pragmaMerge.codeTheme = themeName;
     
     if (themeName == "default"){
-        root.style.setProperty('--markerColor', 'antiquewhite');
+        root.style.setProperty('--markerColor', 'rgba(128, 128, 128, 0.25)');
         return
     }
     console.log(themeName);
