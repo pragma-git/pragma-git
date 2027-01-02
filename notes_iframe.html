@@ -347,7 +347,9 @@
         <!-- NOTE Dark mode on/off, zoom are set in note.js (this place is only to get good background color when waiting for rest to be initiated) --> 
         if (global.localState.dark){
             document.body.classList.remove('light');
-            document.body.classList.add('dark');
+            document.body.classList.add('dark', 'scheme-' + ((global.state && global.state.darkScheme) || 'pragma-dark'));
+        } else {
+            document.body.classList.add('scheme-' + ((global.state && global.state.lightScheme) || 'pragma-light'));
         }
         
         <!-- zoom -->

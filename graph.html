@@ -471,9 +471,12 @@
             let PINNED_ENABLED_IMAGE = 'images/pinned_enabled.png';
             let PINNED_DISABLED_IMAGE = 'images/pinned_disabled.png';
             if (global.localState.dark){
-                document.body.classList.add('dark');
+                document.body.classList.remove('light');
+                document.body.classList.add('dark', 'scheme-' + ((global.state && global.state.darkScheme) || 'pragma-dark'));
                 PINNED_ENABLED_IMAGE = 'images/pinned_enabled_dark_mode.png';
                 PINNED_DISABLED_IMAGE = 'images/pinned_disabled_dark_mode.png';
+            } else {
+                document.body.classList.add('scheme-' + ((global.state && global.state.lightScheme) || 'pragma-light'));
             }
             
             window.document.body.style.zoom = global.state.zoom;

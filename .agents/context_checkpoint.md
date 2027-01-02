@@ -9,6 +9,9 @@
   - Added `display: none;` to `.top-titlebar-divider` and `.bottom-titlebar-divider` in `style.css`, set `--titlebar-unfocused-background: var(--body-background)` across all schemes in `color_styles.css`, and toggled `body.window-unfocused` in `app.js` `focusTitlebars()` with uniform `filter: brightness(0.90)` (dark) / `brightness(0.96)` (light) across titlebars and `#content` so unfocused dimming keeps header, middle, and footer seamless.
 * **Electron / MAS Testing**:
   - Remaining: test the built-in SSH terminal in Electron/MAS and check `spawn('open', [folder, '-a', 'Terminal.app'])` for local repos under MAS App Sandbox.
+  - Fixed empty `pragma-merge` window in Electron (`electron/nw-compat.js`): allowed `./`-relative `require()` calls to fall back to `APP_ROOT` so `merge/pragma-merge.js`'s `require('./util_module.js')` resolves in Electron.
+  - Added theme-aware `--merge-connect` (`color-mix(in srgb, var(--body-background) 78%, var(--text))`) in `color_styles.css`, set `--merge-body-background: var(--input-background)` and dark `--merge-color: var(--body-text)` so the `default` CodeMirror theme matches Settings `<textarea>`, used `--merge-connect` for `.CodeMirror-merge-r-connect`/`.CodeMirror-merge-l-connect` in `merge/pragma-merge_iframe.html`, and applied `scheme-*` classes on startup across all 18 remaining HTML windows (`pragma-merge`, `pragma-merge_iframe`, `app`, `listChanged`, `graph`, `notes`, `notes_iframe`, `resolveConflicts`, `sshFileBrowser`, `tagList`, `about`, `about_search`, `jsonViewer`, `edit_ignore`, `edit_attributes`, `Create_remote_repository`, `externalDialog`, `License`).
+  - Fixed `notes.html` broken stylesheet path (`../color_styles.css` -> `color_styles.css`) and applied `scheme-*` alongside `.dark` on `#editor` in `notes.js` so `#editor` doesn't override `--body-background` back to base `.dark` (`#1e1e1e`).
 
 ---
 

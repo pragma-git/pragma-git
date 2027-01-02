@@ -1107,8 +1107,8 @@ Module._load = function (request, parent, isMain) {
             err &&
             err.code === 'MODULE_NOT_FOUND' &&
             typeof request === 'string' &&
-            !request.startsWith('.') &&
-            !request.startsWith('/')
+            !request.startsWith('/') &&
+            !request.startsWith('../')
         ) {
             const candidate = path.join(APP_ROOT, request);
             if (fs.existsSync(candidate) || fs.existsSync(candidate + '.js') || fs.existsSync(path.join(candidate, 'index.js'))) {

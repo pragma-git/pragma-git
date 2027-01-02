@@ -133,10 +133,14 @@ async function injectIntoNotesJs(document) {
     document.title = `Notes  —  ${repoName}  `;
 
     if (global.localState.dark){
-        document.getElementById('editor').classList.add('dark');
+        const darkSchemeClass = 'scheme-' + ((global.state && global.state.darkScheme) || 'pragma-dark');
+        document.getElementById('editor').classList.add('dark', darkSchemeClass);
         
-        document.body.classList.add('dark');
+        document.body.classList.add('dark', darkSchemeClass);
         document.body.classList.remove('light');
+    } else {
+        const lightSchemeClass = 'scheme-' + ((global.state && global.state.lightScheme) || 'pragma-light');
+        document.body.classList.add(lightSchemeClass);
     }
     //window.document.body.style.zoom = global.state.zoom;
     

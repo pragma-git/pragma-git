@@ -65,6 +65,10 @@
     --notes-input-background: white;
     --notes-input-text: var( --notes-popup-text);
     
+    /* Merge */
+    --merge-body-background: var(--input-background);
+    --merge-connect: color-mix(in srgb, var(--body-background) 78%, var(--text));
+
     /* Main */
     --main-background: var(--body-background);
     --dim-text: #777777;
@@ -150,9 +154,10 @@
     --notes-input-text: var( --notes-popup-text);
     
     /* Merge */
-    --merge-color: black;
-    --merge-body-background: #999999;
+    --merge-color: var(--body-text);
+    --merge-body-background: var(--input-background);
     --merge-arrow:  var(--text);
+    --merge-connect: color-mix(in srgb, var(--body-background) 78%, var(--text));
     
     /* Main window (different to rest of windows) */
     --main-background: var(--body-background);    /* main window background color (same as for html) */
